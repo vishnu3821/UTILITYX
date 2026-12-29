@@ -1,0 +1,16 @@
+{
+  "name": "UTILITYX — All-in-One Free Online Tools",
+  "short_name": "UTILITYX",
+  "description": "150+ free, real online tools: PDF, images, video, audio, text, AI, calculators, developer utilities and more.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F7FAFF",
+  "theme_color": "#2563EB",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
