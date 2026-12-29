@@ -6,3 +6,5 @@ declare module 'js-beautify' {
   };
   export default beautify;
 }
+
+declare module 'pdfjs-dist/build/pdf.mjs';

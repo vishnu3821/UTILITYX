@@ -162,10 +162,11 @@ export async function loadPdfJs() {
 
 export async function extractPdfPages(buffer: Buffer): Promise<{ numPages: number; pages: { lines: string[][]; text: string }[] }> {
   const pdfjs = await loadPdfJs();
-  const standardFontDataUrl = path.join(process.cwd(), 'node_modules', 'pdfjs-dist', 'standard_fonts') + path.sep;
+  const sfDir = path.join(process.cwd(), 'node_modules', 'pdfjs-dist', 'standard_fonts');
+  const standardFontDataUrl = fs.existsSync(sfDir) ? sfDir + path.sep : undefined;
   let doc;
   try {
-    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, standardFontDataUrl, isEvalSupported: false, verbosity: 0 }).promise;
+    doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, ...(standardFontDataUrl ? { standardFontDataUrl } : {}), disableWorker: true, isEvalSupported: false, verbosity: 0 }).promise;
   } catch (e) {
     throw new ApiError(`Could not read this PDF (it may be damaged or password protected). ${(e as Error).message || ''}`.trim(), 400, 'invalid_pdf');
   }

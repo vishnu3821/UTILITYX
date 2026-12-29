@@ -60,12 +60,49 @@ async function loadPdf(file: File) {
 const CLIENT_OPS = new Set([
   'pdf:merge',
   'pdf:split',
+  'pdf:compress',
   'pdf:rotate',
   'pdf:page-numbers',
   'pdf:from-images',
-  'zip:create',
-  'zip:extract',
+  'pdf:to-jpg',
+  'pdf:to-text',
+  'archive:zip-create',
+  'archive:zip-extract',
 ]);
+
+async function loadPdfJsBrowser() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pdfjs: any = await import('pdfjs-dist/build/pdf.mjs');
+  if (pdfjs.GlobalWorkerOptions) {
+    pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+  }
+  return pdfjs;
+}
+
+async function renderPdfPagesBrowser(file: File, dpi: number, quality = 0.88): Promise<{ index: number; blob: Blob; width: number; height: number }[]> {
+  const pdfjs = await loadPdfJsBrowser();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const doc = await pdfjs.getDocument({ data, isEvalSupported: false, verbosity: 0 }).promise;
+  const scale = dpi / 72;
+  const pages: { index: number; blob: Blob; width: number; height: number }[] = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context is unavailable in this browser.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not encode JPEG image.'))), 'image/jpeg', quality)
+    );
+    pages.push({ index: p, blob, width: canvas.width, height: canvas.height });
+  }
+  return pages;
+}
 
 export function canRunInBrowser(op: string): boolean {
   return CLIENT_OPS.has(op);
@@ -290,7 +327,127 @@ export async function runBrowserProcessor(
     };
   }
 
-  if (op === 'zip:create') {
+  if (op === 'pdf:compress') {
+    const file = files[0];
+    if (!file) throw new Error('Please upload a PDF file.');
+    const level = opt('level', 'balanced');
+    const before = file.size;
+    const base = baseName(file.name);
+
+    if (level === 'max') {
+      const dpi = Math.min(200, Math.max(50, Number(opt('dpi', '110')) || 110));
+      const pages = await renderPdfPagesBrowser(file, dpi, 0.72);
+      const src = await loadPdf(file);
+      const { PDFDocument } = await import('pdf-lib');
+      const out = await PDFDocument.create();
+      for (let i = 0; i < pages.length; i++) {
+        const { width, height } = src.getPage(i).getSize();
+        const img = await out.embedJpg(new Uint8Array(await pages[i].blob.arrayBuffer()));
+        const page = out.addPage([width, height]);
+        page.drawImage(img, { x: 0, y: 0, width, height });
+      }
+      out.setProducer('UTILITYX');
+      const bytes = await out.save({ useObjectStreams: true });
+      const blob = bytes.length >= before ? file : new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+      return {
+        blob,
+        filename: `${base}-compressed.pdf`,
+        mime: 'application/pdf',
+        size: blob.size,
+        inputBytes,
+        durationMs: Date.now() - started,
+        meta: { beforeBytes: before, afterBytes: blob.size, savedBytes: Math.max(0, before - blob.size), pages: pages.length, dpi },
+        note:
+          bytes.length >= before
+            ? `Rasterizing at ${dpi} DPI did not shrink this PDF, so the original is returned unchanged.`
+            : `Rasterized ${pages.length} pages at ${dpi} DPI.`,
+      };
+    }
+
+    const doc = await loadPdf(file);
+    doc.setProducer('UTILITYX');
+    const bytes = await doc.save({ useObjectStreams: level !== 'lossless' });
+    const blob = bytes.length >= before ? file : new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+    return {
+      blob,
+      filename: `${base}-compressed.pdf`,
+      mime: 'application/pdf',
+      size: blob.size,
+      inputBytes,
+      durationMs: Date.now() - started,
+      meta: { beforeBytes: before, afterBytes: blob.size, savedBytes: Math.max(0, before - blob.size), engine: 'pdf-lib' },
+      note:
+        bytes.length >= before
+          ? 'This PDF is already tightly compressed; original returned unchanged.'
+          : `Compressed from ${(before / 1024).toFixed(1)} KB to ${(blob.size / 1024).toFixed(1)} KB.`,
+    };
+  }
+
+  if (op === 'pdf:to-jpg') {
+    const file = files[0];
+    if (!file) throw new Error('Please upload a PDF file.');
+    const dpi = Math.min(300, Math.max(72, Number(opt('dpi', '150')) || 150));
+    const quality = Math.min(100, Math.max(30, Number(opt('quality', '88')) || 88)) / 100;
+    const pages = await renderPdfPagesBrowser(file, dpi, quality);
+    const base = baseName(file.name);
+    if (pages.length === 1) {
+      return {
+        blob: pages[0].blob,
+        filename: `${base}-page-1.jpg`,
+        mime: 'image/jpeg',
+        size: pages[0].blob.size,
+        inputBytes,
+        durationMs: Date.now() - started,
+        meta: { pages: 1, dpi },
+        note: `Rendered 1 page at ${dpi} DPI.`,
+      };
+    }
+    const { default: JSZip } = await import('jszip');
+    const zip = new JSZip();
+    for (const p of pages) {
+      zip.file(`${base}-page-${String(p.index).padStart(3, '0')}.jpg`, p.blob);
+    }
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    return {
+      blob,
+      filename: `${base}-images.zip`,
+      mime: 'application/zip',
+      size: blob.size,
+      inputBytes,
+      durationMs: Date.now() - started,
+      meta: { pages: pages.length, dpi },
+      note: `Rendered ${pages.length} pages as JPG images at ${dpi} DPI.`,
+    };
+  }
+
+  if (op === 'pdf:to-text') {
+    const file = files[0];
+    if (!file) throw new Error('Please upload a PDF file.');
+    const pdfjs = await loadPdfJsBrowser();
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, verbosity: 0 }).promise;
+    const pageTexts: string[] = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const content = await page.getTextContent();
+      const text = (content.items as { str?: string }[]).map((it) => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+      pageTexts.push(doc.numPages > 1 ? `--- Page ${p} ---\n${text}` : text);
+    }
+    const full = pageTexts.join('\n\n').trim();
+    if (!full) throw new Error('No text layer was found. This PDF looks like a scan or images only.');
+    const blob = new Blob([full], { type: 'text/plain; charset=utf-8' });
+    return {
+      blob,
+      filename: `${baseName(file.name)}.txt`,
+      mime: 'text/plain; charset=utf-8',
+      size: blob.size,
+      inputBytes,
+      durationMs: Date.now() - started,
+      meta: { pages: doc.numPages, characters: full.length },
+      note: `Extracted text from ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}.`,
+    };
+  }
+
+  if (op === 'archive:zip-create') {
     if (!files.length) throw new Error('Upload at least one file to zip.');
     const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
