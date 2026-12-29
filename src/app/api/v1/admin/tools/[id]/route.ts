@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { getDb, nowIso, audit } from '@/lib/server/db';
+import { getDb, nowIso, audit, invalidateToolOverride } from '@/lib/server/db';
 import { requireUser, ok, fail, ApiError, assertSameOrigin } from '@/lib/server/api';
 import { getTool } from '@/lib/tools/registry';
 import { TOOLS } from '@/lib/tools/registry';
@@ -35,6 +35,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     await db.prepare('UPDATE tools SET enabled = ?, featured = ?, trending = ?, popular = ?, status = ?, updated_at = ? WHERE id = ?').run(
       next.enabled, next.featured, next.trending, next.popular, next.status, nowIso(), id
     );
+    invalidateToolOverride(id);
     await audit({ actorId: admin.id, actorEmail: admin.email, action: 'admin.tool_updated', target: id, meta: body });
     return ok({ tool: { id, ...next } });
   } catch (e) {

@@ -1,24 +1,74 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
 import type { ToolDef } from '@/lib/tools/types';
-import FormTool from './FormTool';
-import TextTool from './TextTool';
-import WritingTool from './WritingTool';
-import ServerTool from './ServerTool';
-import ImageTool from './ImageTool';
-import CodeTool from './CodeTool';
-import { PasswordGenerator, PasswordChecker, HashGenerator, QRCodeGenerator, QRCodeScanner, MetadataTool, ChecksumTool, FileEncryptor } from './SecurityTools';
-import { WorldClock, CountdownTimer, Stopwatch, Alarm, MonthlyCalendar, TimezoneConverter } from './TimeTools';
-import { TimetableMaker, Flashcards, QuizMaker, Notes } from './StudyTools';
-import { InvoiceGenerator, ReceiptGenerator, ExpenseTracker } from './FinanceTools';
-import { TestDataGenerator, BarcodeGenerator, ColorPaletteGenerator, GradientGenerator, DecisionWheel, UnitConverter } from './GeneratorTools';
-import { SpeedTest, PackingChecklist, TodoList } from './EverydayTools';
-import { AudioRecorder, TextToSpeech, SpeechToText, VideoThumbnail } from './MediaTools';
-import { Chatbot, Translator, ImageGenerator, PresentationMaker } from './AITools';
 
 type EngineProps = { tool: ToolDef };
-type EngineComponent = ComponentType<EngineProps>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type EngineComponent = ComponentType<any>;
+
+function EngineFallback() {
+  return (
+    <div className="card animate-pulse p-6">
+      <div className="h-5 w-40 rounded bg-slate-200/80" />
+      <div className="mt-4 h-36 rounded-2xl bg-slate-100" />
+    </div>
+  );
+}
+
+const FormTool = dynamic(() => import('./FormTool'), { loading: () => <EngineFallback /> });
+const TextTool = dynamic(() => import('./TextTool'), { loading: () => <EngineFallback /> });
+const WritingTool = dynamic(() => import('./WritingTool'), { loading: () => <EngineFallback /> });
+const ServerTool = dynamic(() => import('./ServerTool'), { loading: () => <EngineFallback /> });
+const ImageTool = dynamic(() => import('./ImageTool'), { loading: () => <EngineFallback /> });
+const CodeTool = dynamic(() => import('./CodeTool'), { loading: () => <EngineFallback /> });
+
+const PasswordGenerator = dynamic(() => import('./SecurityTools').then((m) => m.PasswordGenerator), { loading: () => <EngineFallback /> });
+const PasswordChecker = dynamic(() => import('./SecurityTools').then((m) => m.PasswordChecker), { loading: () => <EngineFallback /> });
+const HashGenerator = dynamic(() => import('./SecurityTools').then((m) => m.HashGenerator), { loading: () => <EngineFallback /> });
+const QRCodeGenerator = dynamic(() => import('./SecurityTools').then((m) => m.QRCodeGenerator), { loading: () => <EngineFallback /> });
+const QRCodeScanner = dynamic(() => import('./SecurityTools').then((m) => m.QRCodeScanner), { loading: () => <EngineFallback /> });
+const MetadataTool = dynamic(() => import('./SecurityTools').then((m) => m.MetadataTool), { loading: () => <EngineFallback /> });
+const ChecksumTool = dynamic(() => import('./SecurityTools').then((m) => m.ChecksumTool), { loading: () => <EngineFallback /> });
+const FileEncryptor = dynamic(() => import('./SecurityTools').then((m) => m.FileEncryptor), { loading: () => <EngineFallback /> });
+
+const WorldClock = dynamic(() => import('./TimeTools').then((m) => m.WorldClock), { loading: () => <EngineFallback /> });
+const CountdownTimer = dynamic(() => import('./TimeTools').then((m) => m.CountdownTimer), { loading: () => <EngineFallback /> });
+const Stopwatch = dynamic(() => import('./TimeTools').then((m) => m.Stopwatch), { loading: () => <EngineFallback /> });
+const Alarm = dynamic(() => import('./TimeTools').then((m) => m.Alarm), { loading: () => <EngineFallback /> });
+const MonthlyCalendar = dynamic(() => import('./TimeTools').then((m) => m.MonthlyCalendar), { loading: () => <EngineFallback /> });
+const TimezoneConverter = dynamic(() => import('./TimeTools').then((m) => m.TimezoneConverter), { loading: () => <EngineFallback /> });
+
+const TimetableMaker = dynamic(() => import('./StudyTools').then((m) => m.TimetableMaker), { loading: () => <EngineFallback /> });
+const Flashcards = dynamic(() => import('./StudyTools').then((m) => m.Flashcards), { loading: () => <EngineFallback /> });
+const QuizMaker = dynamic(() => import('./StudyTools').then((m) => m.QuizMaker), { loading: () => <EngineFallback /> });
+const Notes = dynamic(() => import('./StudyTools').then((m) => m.Notes), { loading: () => <EngineFallback /> });
+
+const InvoiceGenerator = dynamic(() => import('./FinanceTools').then((m) => m.InvoiceGenerator), { loading: () => <EngineFallback /> });
+const ReceiptGenerator = dynamic(() => import('./FinanceTools').then((m) => m.ReceiptGenerator), { loading: () => <EngineFallback /> });
+const ExpenseTracker = dynamic(() => import('./FinanceTools').then((m) => m.ExpenseTracker), { loading: () => <EngineFallback /> });
+
+const TestDataGenerator = dynamic(() => import('./GeneratorTools').then((m) => m.TestDataGenerator), { loading: () => <EngineFallback /> });
+const BarcodeGenerator = dynamic(() => import('./GeneratorTools').then((m) => m.BarcodeGenerator), { loading: () => <EngineFallback /> });
+const ColorPaletteGenerator = dynamic(() => import('./GeneratorTools').then((m) => m.ColorPaletteGenerator), { loading: () => <EngineFallback /> });
+const GradientGenerator = dynamic(() => import('./GeneratorTools').then((m) => m.GradientGenerator), { loading: () => <EngineFallback /> });
+const DecisionWheel = dynamic(() => import('./GeneratorTools').then((m) => m.DecisionWheel), { loading: () => <EngineFallback /> });
+const UnitConverter = dynamic(() => import('./GeneratorTools').then((m) => m.UnitConverter), { loading: () => <EngineFallback /> });
+
+const SpeedTest = dynamic(() => import('./EverydayTools').then((m) => m.SpeedTest), { loading: () => <EngineFallback /> });
+const PackingChecklist = dynamic(() => import('./EverydayTools').then((m) => m.PackingChecklist), { loading: () => <EngineFallback /> });
+const TodoList = dynamic(() => import('./EverydayTools').then((m) => m.TodoList), { loading: () => <EngineFallback /> });
+
+const AudioRecorder = dynamic(() => import('./MediaTools').then((m) => m.AudioRecorder), { loading: () => <EngineFallback /> });
+const TextToSpeech = dynamic(() => import('./MediaTools').then((m) => m.TextToSpeech), { loading: () => <EngineFallback /> });
+const SpeechToText = dynamic(() => import('./MediaTools').then((m) => m.SpeechToText), { loading: () => <EngineFallback /> });
+const VideoThumbnail = dynamic(() => import('./MediaTools').then((m) => m.VideoThumbnail), { loading: () => <EngineFallback /> });
+
+const Chatbot = dynamic(() => import('./AITools').then((m) => m.Chatbot), { loading: () => <EngineFallback /> });
+const Translator = dynamic(() => import('./AITools').then((m) => m.Translator), { loading: () => <EngineFallback /> });
+const ImageGenerator = dynamic(() => import('./AITools').then((m) => m.ImageGenerator), { loading: () => <EngineFallback /> });
+const PresentationMaker = dynamic(() => import('./AITools').then((m) => m.PresentationMaker), { loading: () => <EngineFallback /> });
 
 /** Every tool engine used by the catalog, keyed by ToolDef.engine. */
 export const ENGINES: Record<string, EngineComponent> = {

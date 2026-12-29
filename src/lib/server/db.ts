@@ -305,6 +305,11 @@ async function seed(db: DbClient) {
       .run(name, description);
   }
 
+  const existingCount = ((await db.prepare('SELECT COUNT(*) AS c FROM tools').get()) as { c: number } | undefined)?.c ?? 0;
+  if (existingCount >= TOOLS.length) {
+    return;
+  }
+
   const catStmt = db.prepare(
     `INSERT INTO categories(id, name, slug, description, icon, gradient, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, icon = excluded.icon, gradient = excluded.gradient, sort_order = excluded.sort_order`
@@ -384,11 +389,19 @@ export async function getDb(): Promise<DbClient> {
   return g.__utilityxDbPromise;
 }
 
+const SETTING_CACHE_TTL_MS = 15_000;
+const settingCache = ((globalThis as unknown as { __uxSettingsCache?: Map<string, { value: string; exp: number }> }).__uxSettingsCache ??= new Map());
+const toolCache = ((globalThis as unknown as { __uxToolCache?: Map<string, { status: string; enabled: number; exp: number }> }).__uxToolCache ??= new Map());
+
 export async function getSetting(key: string, fallback = ''): Promise<string> {
+  const cached = settingCache.get(key);
+  if (cached && cached.exp > Date.now()) return cached.value;
   try {
     const db = await getDb();
     const row = (await db.prepare('SELECT value FROM settings WHERE key = ?').get(key)) as { value: string } | undefined;
-    return row ? row.value : fallback;
+    const val = row ? row.value : fallback;
+    settingCache.set(key, { value: val, exp: Date.now() + SETTING_CACHE_TTL_MS });
+    return val;
   } catch {
     return fallback;
   }
@@ -399,6 +412,24 @@ export async function setSetting(key: string, value: string): Promise<void> {
   await db
     .prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(key, value);
+  settingCache.set(key, { value, exp: Date.now() + SETTING_CACHE_TTL_MS });
+}
+
+export async function getToolOverride(id: string): Promise<{ status: string; enabled: number } | undefined> {
+  const cached = toolCache.get(id);
+  if (cached && cached.exp > Date.now()) return { status: cached.status, enabled: cached.enabled };
+  try {
+    const db = await getDb();
+    const row = (await db.prepare('SELECT status, enabled FROM tools WHERE id = ?').get(id)) as { status: string; enabled: number } | undefined;
+    if (row) toolCache.set(id, { status: row.status, enabled: row.enabled, exp: Date.now() + SETTING_CACHE_TTL_MS });
+    return row;
+  } catch {
+    return undefined;
+  }
+}
+
+export function invalidateToolOverride(id: string): void {
+  toolCache.delete(id);
 }
 
 export async function audit(entry: {

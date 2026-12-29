@@ -36,9 +36,12 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
-  const maintenanceMode = (await getSetting('maintenance_mode', 'false')) === 'true';
-  const siteName = await getSetting('site_name', 'UTILITYX');
+  const [user, maintenanceFlag, siteName] = await Promise.all([
+    getCurrentUser(),
+    getSetting('maintenance_mode', 'false'),
+    getSetting('site_name', 'UTILITYX'),
+  ]);
+  const maintenanceMode = maintenanceFlag === 'true';
   const searchIndex = TOOLS.map((t) => ({ slug: t.slug, name: t.name, category: t.category, description: t.description, icon: t.icon }));
   return (
     <html lang="en">

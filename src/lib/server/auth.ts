@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { getDb, newId, nowIso, audit } from './db';
 
@@ -121,10 +122,10 @@ export async function getUserBySessionToken(token: string | undefined): Promise<
   return toAuthUser(row);
 }
 
-export async function getCurrentUser(): Promise<AuthUser | null> {
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const store = await cookies();
   return getUserBySessionToken(store.get(SESSION_COOKIE)?.value);
-}
+});
 
 export async function createEmailToken(userId: string, type: 'verify' | 'reset', ttlMinutes: number): Promise<string> {
   const db = await getDb();
