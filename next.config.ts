@@ -16,6 +16,12 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },
   },
+  outputFileTracingIncludes: {
+    '/api/**/*': [
+      './node_modules/pdfjs-dist/legacy/build/**/*',
+      './node_modules/pdfjs-dist/standard_fonts/**/*',
+    ],
+  },
   async headers() {
     return [
       {

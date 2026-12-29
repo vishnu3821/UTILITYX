@@ -14,9 +14,9 @@ function safeNext(raw: string | null): string {
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <div className="relative mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-16">
-      <div className="pointer-events-none absolute -top-10 left-1/2 -z-10 h-72 w-[42rem] max-w-full -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" />
+      <div className="pointer-events-none absolute -top-10 left-1/2 -z-10 h-72 w-2xl max-w-full -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" />
       <div className="card grid overflow-hidden lg:grid-cols-[1.05fr_1fr]">
-        <div className="relative hidden overflow-hidden bg-gradient-to-br from-brand via-brand-dark to-[#1e3a8a] p-10 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="relative hidden overflow-hidden bg-linear-to-br from-brand via-brand-dark to-[#1e3a8a] p-10 text-white lg:flex lg:flex-col lg:justify-between">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(255,255,255,0.22),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(125,211,252,0.28),transparent_45%)]" />
           <div className="relative">
             <Link href="/" className="inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight">
@@ -42,7 +42,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         <div className="p-6 sm:p-9">
           <div className="mb-6 flex items-center justify-between gap-3">
             <Link href="/" className="flex items-center gap-2 text-sm font-bold text-ink">
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-brand to-brand-dark text-white lg:hidden"><Icon name="Sparkles" size={15} /></span>
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-linear-to-br from-brand to-brand-dark text-white lg:hidden"><Icon name="Sparkles" size={15} /></span>
               <span className="lg:hidden">UTILITYX</span>
             </Link>
             <Link href="/tools" className="text-xs font-semibold text-slate-500 hover:text-brand">Browse tools <Icon name="ArrowRight" size={12} className="inline" /></Link>
@@ -88,7 +88,7 @@ function GoogleButton({ next, label }: { next: string; label: string }) {
   return (
     <a
       href={href}
-      className="btn btn-secondary w-full !py-2.5 flex items-center justify-center gap-2.5 font-semibold"
+      className="btn btn-secondary w-full py-2.5! flex items-center justify-center gap-2.5 font-semibold"
     >
       <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
         <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z" />
@@ -140,7 +140,7 @@ export function LoginForm() {
         <label className="flex cursor-pointer items-center gap-2 text-slate-600"><input type="checkbox" defaultChecked /> Remember me on this device</label>
         <Link href="/forgot-password" className="font-semibold text-brand hover:underline">Forgot password?</Link>
       </div>
-      <button type="submit" className="btn btn-primary w-full !py-3" disabled={busy}>{busy ? <Spinner /> : <Icon name="LogOut" size={16} className="rotate-180" />} {busy ? 'Signing in…' : 'Sign in'}</button>
+      <button type="submit" className="btn btn-primary w-full py-3!" disabled={busy}>{busy ? <Spinner /> : <Icon name="LogOut" size={16} className="rotate-180" />} {busy ? 'Signing in…' : 'Sign in'}</button>
       <div className="relative flex items-center py-1">
         <span className="flex-1 border-t border-slate-200" />
         <span className="px-3 text-xs font-medium uppercase tracking-wider text-slate-400">or</span>
@@ -229,7 +229,7 @@ export function SignupForm() {
         <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
         <span>I agree to use UTILITYX lawfully and understand that tools are provided free, as-is, with no warranty. I can delete my account and data at any time.</span>
       </label>
-      <button type="submit" className="btn btn-primary w-full !py-3" disabled={busy}>{busy ? <Spinner /> : <Icon name="Sparkles" size={16} />} {busy ? 'Creating account…' : 'Create free account'}</button>
+      <button type="submit" className="btn btn-primary w-full py-3!" disabled={busy}>{busy ? <Spinner /> : <Icon name="Sparkles" size={16} />} {busy ? 'Creating account…' : 'Create free account'}</button>
       <div className="relative flex items-center py-1">
         <span className="flex-1 border-t border-slate-200" />
         <span className="px-3 text-xs font-medium uppercase tracking-wider text-slate-400">or</span>
@@ -347,7 +347,7 @@ export function ForgotPasswordForm() {
         <label className="label" htmlFor="fp-email">Email address</label>
         <input id="fp-email" type="email" className="input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
       </div>
-      <button type="submit" className="btn btn-primary w-full !py-3" disabled={busy}>{busy ? <Spinner /> : <Icon name="Send" size={16} />} {busy ? 'Sending…' : 'Send reset link'}</button>
+      <button type="submit" className="btn btn-primary w-full py-3!" disabled={busy}>{busy ? <Spinner /> : <Icon name="Send" size={16} />} {busy ? 'Sending…' : 'Send reset link'}</button>
     </form>
   );
 }
@@ -409,7 +409,7 @@ export function ResetPasswordForm() {
         <li className={`flex items-center gap-1.5 ${password.length >= 8 ? 'font-semibold text-emerald-700' : 'text-slate-500'}`}><Icon name={password.length >= 8 ? 'CircleCheck' : 'CircleDot'} size={13} /> At least 8 characters</li>
         <li className={`flex items-center gap-1.5 ${/[A-Za-z]/.test(password) && /\d/.test(password) ? 'font-semibold text-emerald-700' : 'text-slate-500'}`}><Icon name={/[A-Za-z]/.test(password) && /\d/.test(password) ? 'CircleCheck' : 'CircleDot'} size={13} /> Letters and numbers</li>
       </ul>
-      <button type="submit" className="btn btn-primary w-full !py-3" disabled={busy || !token}>{busy ? <Spinner /> : <Icon name="KeyRound" size={16} />} {busy ? 'Updating…' : 'Set new password'}</button>
+      <button type="submit" className="btn btn-primary w-full py-3!" disabled={busy || !token}>{busy ? <Spinner /> : <Icon name="KeyRound" size={16} />} {busy ? 'Updating…' : 'Set new password'}</button>
     </form>
   );
 }
