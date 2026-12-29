@@ -83,15 +83,34 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; stat
   }
 }
 
+function GoogleButton({ next, label }: { next: string; label: string }) {
+  const href = next ? `/api/v1/auth/google?next=${encodeURIComponent(next)}` : '/api/v1/auth/google';
+  return (
+    <a
+      href={href}
+      className="btn btn-secondary w-full !py-2.5 flex items-center justify-center gap-2.5 font-semibold"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z" />
+        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
+        <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z" />
+        <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09c.95-2.84 3.6-4.96 6.72-4.96Z" />
+      </svg>
+      <span>{label}</span>
+    </a>
+  );
+}
+
 /* ============================ Login ============================ */
 
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
+  const oauthError = params.get('error') || '';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(oauthError);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -122,6 +141,12 @@ export function LoginForm() {
         <Link href="/forgot-password" className="font-semibold text-brand hover:underline">Forgot password?</Link>
       </div>
       <button type="submit" className="btn btn-primary w-full !py-3" disabled={busy}>{busy ? <Spinner /> : <Icon name="LogOut" size={16} className="rotate-180" />} {busy ? 'Signing in…' : 'Sign in'}</button>
+      <div className="relative flex items-center py-1">
+        <span className="flex-1 border-t border-slate-200" />
+        <span className="px-3 text-xs font-medium uppercase tracking-wider text-slate-400">or</span>
+        <span className="flex-1 border-t border-slate-200" />
+      </div>
+      <GoogleButton next={next} label="Continue with Google" />
     </form>
   );
 }
@@ -205,6 +230,12 @@ export function SignupForm() {
         <span>I agree to use UTILITYX lawfully and understand that tools are provided free, as-is, with no warranty. I can delete my account and data at any time.</span>
       </label>
       <button type="submit" className="btn btn-primary w-full !py-3" disabled={busy}>{busy ? <Spinner /> : <Icon name="Sparkles" size={16} />} {busy ? 'Creating account…' : 'Create free account'}</button>
+      <div className="relative flex items-center py-1">
+        <span className="flex-1 border-t border-slate-200" />
+        <span className="px-3 text-xs font-medium uppercase tracking-wider text-slate-400">or</span>
+        <span className="flex-1 border-t border-slate-200" />
+      </div>
+      <GoogleButton next={next} label="Sign up with Google" />
     </form>
   );
 }
