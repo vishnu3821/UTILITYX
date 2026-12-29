@@ -107,23 +107,33 @@ export const IMAGE_TOOLS: ToolDef[] = [
     slug: 'image-remove-bg',
     name: 'Remove Image Background',
     category: 'image',
-    description: 'Make the background transparent by removing a solid or near-solid background color.',
+    description: 'Remove image backgrounds automatically using AI segmentation or color flood-fill.',
     longDescription:
-      'Runs a flood-fill from the image borders and removes connected pixels that are close to the border color. Works best on logos, product photos and shots with a plain background. Complex backgrounds need an AI segmentation model, which this tool does not use.',
+      'Runs an AI segmentation model in your browser to cut out people, products, and objects from complex backgrounds — or switch to Color flood-fill for instant solid-background removal.',
     keywords: ['remove background', 'transparent background', 'bg remover', 'cutout'],
     engine: 'image',
     runtime: 'client',
     op: 'remove-bg',
     icon: 'Eraser',
     trending: true,
-    status: 'beta',
+    status: 'published',
     accept: 'image/*',
     outputLabel: 'PNG with transparent background',
     fields: [
-      { key: 'tolerance', label: 'Color tolerance', type: 'range', defaultValue: 36, min: 2, max: 140, step: 1, help: 'Higher values remove more shades.' },
+      {
+        key: 'mode',
+        label: 'Removal mode',
+        type: 'select',
+        defaultValue: 'ai',
+        options: [
+          { label: 'AI segmentation (photos, people, objects)', value: 'ai' },
+          { label: 'Color flood-fill (logos & solid backgrounds)', value: 'color' },
+        ],
+      },
+      { key: 'tolerance', label: 'Color tolerance (flood-fill)', type: 'range', defaultValue: 36, min: 2, max: 140, step: 1, help: 'Used in Color flood-fill mode.' },
       {
         key: 'from',
-        label: 'Background sample',
+        label: 'Background sample (flood-fill)',
         type: 'select',
         defaultValue: 'corners',
         options: [
@@ -131,7 +141,7 @@ export const IMAGE_TOOLS: ToolDef[] = [
           { label: 'Top-left corner only', value: 'top-left' },
         ],
       },
-      { key: 'softEdge', label: 'Soften edges', type: 'checkbox', defaultValue: true },
+      { key: 'softEdge', label: 'Soften edges (flood-fill)', type: 'checkbox', defaultValue: true },
     ],
   },
   {

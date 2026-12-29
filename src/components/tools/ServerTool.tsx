@@ -7,6 +7,7 @@ import { FieldsForm, initialValues, type FieldValues } from './Fields';
 import { Alert, CopyButton, DropZone, ProcessingPanel, useElapsed } from './ui';
 import { formatBytes, formatDuration } from '@/lib/client/download';
 import { canRunInBrowser, runBrowserProcessor } from '@/lib/client/pdfClient';
+import { canRunMediaInBrowser, runMediaBrowserProcessor } from '@/lib/client/mediaClient';
 import { useToolRuntime } from './runtime';
 
 interface ServerResult {
@@ -107,18 +108,22 @@ export default function ServerTool({ tool }: { tool: ToolDef }) {
     setStage(
       canRunInBrowser(op)
         ? 'Processing directly in your browser…'
-        : tool.category === 'media'
-          ? 'Uploading media and running FFmpeg…'
-          : tool.category === 'pdf'
-            ? 'Reading the PDF and processing…'
-            : 'Uploading and processing…'
+        : canRunMediaInBrowser(op)
+          ? 'Loading FFmpeg in your browser…'
+          : tool.category === 'media'
+            ? 'Uploading media and running FFmpeg…'
+            : tool.category === 'pdf'
+              ? 'Reading the PDF and processing…'
+              : 'Uploading and processing…'
     );
     const controller = new AbortController();
     abortRef.current = controller;
     const started = Date.now();
     try {
-      if (canRunInBrowser(op)) {
-        const res = await runBrowserProcessor(op, files, values);
+      if (canRunInBrowser(op) || canRunMediaInBrowser(op)) {
+        const res = canRunInBrowser(op)
+          ? await runBrowserProcessor(op, files, values)
+          : await runMediaBrowserProcessor(op, files, values, setStage);
         const url = URL.createObjectURL(res.blob);
         setResult({
           jobId: 'browser',

@@ -261,9 +261,23 @@ export default function ImageTool({ tool }: { tool: ToolDef }) {
           height = c.height;
           filename = `${sourceFile.name.replace(/\.[^.]+$/, '')}-cropped.png`;
         } else if (op === 'remove-bg') {
-          setStage('Detecting background…');
           mime = 'image/png';
-          const { c, ctx } = drawBase(iw, ih);
+          filename = `${sourceFile.name.replace(/\.[^.]+$/, '')}-transparent.png`;
+          const mode = String(vals.mode || 'ai');
+          if (mode === 'ai') {
+            setStage('Loading AI background model (first run may take a moment)…');
+            const { removeBackground } = await import('@imgly/background-removal');
+            blob = await removeBackground(sourceFile, {
+              progress: (key: string, current: number, total: number) => {
+                if (total > 0) {
+                  const pct = Math.min(100, Math.round((current / total) * 100));
+                  setStage(key.includes('fetch') ? `Downloading AI model… ${pct}%` : `Removing background… ${pct}%`);
+                }
+              },
+            });
+          } else {
+            setStage('Detecting background…');
+            const { c, ctx } = drawBase(iw, ih);
           // Limit analysis size for very large images to keep the browser responsive.
           const scale = Math.min(1, 1800 / Math.max(iw, ih));
           const aw = Math.round(iw * scale);
@@ -337,11 +351,11 @@ export default function ImageTool({ tool }: { tool: ToolDef }) {
             }
             for (const p of toSoften) d[p * 4 + 3] = 96;
           }
-          wctx.putImageData(imgData, 0, 0);
-          ctx.clearRect(0, 0, c.width, c.height);
-          ctx.drawImage(work, 0, 0, c.width, c.height);
-          blob = await canvasToBlob(c, 'image/png');
-          filename = `${sourceFile.name.replace(/\.[^.]+$/, '')}-transparent.png`;
+            wctx.putImageData(imgData, 0, 0);
+            ctx.clearRect(0, 0, c.width, c.height);
+            ctx.drawImage(work, 0, 0, c.width, c.height);
+            blob = await canvasToBlob(c, 'image/png');
+          }
         } else if (op === 'enhance') {
           const b = 1 + clamp(Number(vals.brightness ?? 0), -100, 100) / 100;
           const con = 1 + clamp(Number(vals.contrast ?? 0), -100, 100) / 100;
