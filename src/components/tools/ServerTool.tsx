@@ -6,6 +6,7 @@ import type { ToolDef } from '@/lib/tools/types';
 import { FieldsForm, initialValues, type FieldValues } from './Fields';
 import { Alert, CopyButton, DropZone, ProcessingPanel, useElapsed } from './ui';
 import { formatBytes, formatDuration } from '@/lib/client/download';
+import { canRunInBrowser, runBrowserProcessor } from '@/lib/client/pdfClient';
 import { useToolRuntime } from './runtime';
 
 interface ServerResult {
@@ -101,12 +102,41 @@ export default function ServerTool({ tool }: { tool: ToolDef }) {
       setError('Add at least one file first.');
       return;
     }
+    const op = tool.op || tool.id;
     setBusy(true);
-    setStage(tool.category === 'media' ? 'Uploading media and running FFmpeg…' : tool.category === 'pdf' ? 'Reading the PDF and processing…' : 'Uploading and processing…');
+    setStage(
+      canRunInBrowser(op)
+        ? 'Processing directly in your browser…'
+        : tool.category === 'media'
+          ? 'Uploading media and running FFmpeg…'
+          : tool.category === 'pdf'
+            ? 'Reading the PDF and processing…'
+            : 'Uploading and processing…'
+    );
     const controller = new AbortController();
     abortRef.current = controller;
     const started = Date.now();
     try {
+      if (canRunInBrowser(op)) {
+        const res = await runBrowserProcessor(op, files, values);
+        const url = URL.createObjectURL(res.blob);
+        setResult({
+          jobId: 'browser',
+          filename: res.filename,
+          mime: res.mime,
+          size: res.size,
+          inputBytes: res.inputBytes,
+          durationMs: res.durationMs,
+          meta: res.meta,
+          note: res.note,
+          table: null,
+          downloadUrl: url,
+          expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+        });
+        record(`${res.filename} · ${formatBytes(res.size)}`, 'success', Date.now() - started);
+        return;
+      }
+
       const form = new FormData();
       form.append('tool', tool.id);
       form.append('options', JSON.stringify(values));
@@ -119,7 +149,10 @@ export default function ServerTool({ tool }: { tool: ToolDef }) {
         json = null;
       }
       if (!res.ok || !json?.success || !json.data) {
-        const message = json?.error || `Processing failed (HTTP ${res.status}).`;
+        const message =
+          res.status === 413
+            ? json?.error || 'File is too large for serverless upload (4.5 MB limit on Vercel). Try a smaller file.'
+            : json?.error || `Processing failed (HTTP ${res.status}).`;
         setError(message);
         record(message.slice(0, 120), 'failed', Date.now() - started);
         return;
@@ -130,7 +163,9 @@ export default function ServerTool({ tool }: { tool: ToolDef }) {
       if ((err as Error).name === 'AbortError') {
         setError('You stopped waiting. The result was not kept.');
       } else {
-        setError('Network error while uploading. Check your connection and try again.');
+        const msg = (err as Error).message || 'Processing failed. Check your file and try again.';
+        setError(msg);
+        record(msg.slice(0, 120), 'failed', Date.now() - started);
       }
     } finally {
       setBusy(false);
