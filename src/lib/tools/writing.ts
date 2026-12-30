@@ -881,34 +881,73 @@ const businessName: (input: FormInput) => ToolResult = (input) => {
 export interface Slide {
   title: string;
   bullets: string[];
+  notes?: string;
+}
+
+function parseKeyPoint(raw: string): { title: string; bullets: string[] } {
+  const colonIdx = raw.indexOf(':');
+  if (colonIdx > 1 && colonIdx < 60) {
+    const title = raw.slice(0, colonIdx).trim();
+    const rest = raw.slice(colonIdx + 1).trim();
+    const parts = rest.split(/[;|]/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return { title, bullets: parts.slice(0, 5) };
+  }
+  return { title: raw, bullets: [] };
 }
 
 export function buildOutline(input: FormInput): { title: string; slides: Slide[] } {
   const topic = str(input, 'topic').trim() || 'Untitled Presentation';
   const count = Math.min(20, Math.max(3, Math.round(num(input, 'slideCount', 8))));
   const audience = str(input, 'audience').trim() || 'a general audience';
-  const points = str(input, 'keyPoints').split(/\r?\n/).map((p) => p.replace(/^[-•*\d.]+\s*/, '').trim()).filter(Boolean);
+  const rawPoints = str(input, 'keyPoints').split(/\r?\n/).map((p) => p.replace(/^[-•*\d.]+\s*/, '').trim()).filter(Boolean);
   const title = topic.replace(/\b\w/g, (c) => c.toUpperCase());
   const slides: Slide[] = [];
-  slides.push({ title, bullets: [`A presentation for ${audience}`, new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })] });
+  slides.push({ title, bullets: [`Prepared for ${audience}`, new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })] });
+
   const middleCount = count - 3;
-  const templates = [
-    (i: number, p: string) => ({ title: p || `Key Point ${i + 1}`, bullets: [`Why ${(p || topic).toLowerCase()} matters`, 'What the evidence shows', 'What it means for you'] }),
-    (i: number, p: string) => ({ title: p || `Deep Dive ${i + 1}`, bullets: ['How it works in practice', 'A real example', 'Common pitfalls to avoid'] }),
-    (i: number, p: string) => ({ title: p || `Insight ${i + 1}`, bullets: ['The main idea in one sentence', 'Supporting data or story', 'Actionable next step'] }),
+  const defaultSections = [
+    { title: `Overview of ${title}`, bullets: [`Core definition and scope of ${topic}`, `Why ${topic} is relevant to ${audience} today`, `Key questions this presentation addresses`] },
+    { title: 'Background & Context', bullets: [`How ${topic} has evolved over recent years`, `Primary drivers behind current developments`, `Current adoption and real-world landscape`] },
+    { title: 'How It Works in Practice', bullets: [`Core mechanisms and workflow of ${topic}`, `Practical use cases and day-to-day applications`, `Tools, methods, and standards involved`] },
+    { title: 'Key Benefits & Opportunities', bullets: [`Measurable efficiency and quality improvements`, `New capabilities unlocked for ${audience}`, `Strategic advantages of adopting best practices`] },
+    { title: 'Challenges & Limitations', bullets: [`Common technical or operational constraints`, `Risks, edge cases, and quality considerations`, `How teams mitigate these limitations`] },
+    { title: 'Real-World Impact & Trends', bullets: [`Emerging patterns shaping the next 2–5 years`, `Shifts in roles, skills, and workflows`, `What early adopters are seeing today`] },
+    { title: 'Best Practices & Recommendations', bullets: [`Practical steps for ${audience} to get started`, `Metrics to track progress and outcomes`, `Pitfalls to avoid during implementation`] },
   ];
+
   for (let i = 0; i < middleCount; i++) {
-    const p = points[i] || '';
-    slides.push(templates[i % templates.length](i, p));
+    if (rawPoints[i]) {
+      const parsed = parseKeyPoint(rawPoints[i]);
+      slides.push({
+        title: parsed.title,
+        bullets: parsed.bullets.length
+          ? parsed.bullets
+          : [
+              `Core concept of ${parsed.title} in relation to ${topic}`,
+              `Practical impact and considerations for ${audience}`,
+              `Key takeaway and next action on ${parsed.title}`,
+            ],
+      });
+    } else {
+      const sec = defaultSections[i % defaultSections.length];
+      slides.push({ title: sec.title, bullets: sec.bullets });
+    }
   }
-  if (points.length > middleCount) {
-    slides.push({ title: 'Additional Points', bullets: points.slice(middleCount) });
+
+  if (rawPoints.length > middleCount) {
+    slides.push({ title: 'Additional Topics', bullets: rawPoints.slice(middleCount, middleCount + 5) });
   }
   slides.push({
     title: 'Key Takeaways',
-    bullets: points.length ? points.slice(0, 4).map((p) => `${p}`) : [`${topic} is important for ${audience}`, 'Start with one clear action', 'Measure the result and improve'],
+    bullets: rawPoints.length
+      ? rawPoints.slice(0, 4).map((p) => parseKeyPoint(p).title)
+      : [
+          `Understand the core fundamentals of ${topic}`,
+          `Balance benefits with practical limitations`,
+          `Apply one concrete next step for ${audience}`,
+        ],
   });
-  slides.push({ title: 'Thank You', bullets: ['Questions & discussion', 'Contact: your@email.com'] });
+  slides.push({ title: 'Thank You', bullets: ['Questions & Discussion', `Topic: ${title}`] });
   return { title, slides: slides.slice(0, Math.max(3, count)) };
 }
 
