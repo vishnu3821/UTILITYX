@@ -10,6 +10,76 @@ import { useToolRuntime } from './runtime';
 
 interface ChatMsg { role: 'user' | 'assistant'; content: string }
 
+function renderInline(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    const token = match[0];
+    if (token.startsWith('**')) {
+      parts.push(<strong key={idx++} className="font-semibold text-ink">{token.slice(2, -2)}</strong>);
+    } else {
+      parts.push(<code key={idx++} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12px] text-slate-800">{token.slice(1, -1)}</code>);
+    }
+    last = match.index + token.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function FormattedAnswer({ content }: { content: string }) {
+  const blocks = content.split(/(```[\s\S]*?```)/g);
+  return (
+    <div className="space-y-2 wrap-break-word">
+      {blocks.map((block, bIdx) => {
+        if (block.startsWith('```') && block.endsWith('```')) {
+          const code = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '');
+          return (
+            <pre key={bIdx} className="overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
+              <code>{code}</code>
+            </pre>
+          );
+        }
+        const lines = block.split('\n');
+        return (
+          <div key={bIdx} className="space-y-1.5">
+            {lines.map((line, lIdx) => {
+              const trimmed = line.trim();
+              if (!trimmed) return <div key={lIdx} className="h-1" />;
+              const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+              if (hMatch) {
+                return <p key={lIdx} className="pt-1 font-bold text-ink">{renderInline(hMatch[1])}</p>;
+              }
+              const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+              if (ulMatch) {
+                return (
+                  <div key={lIdx} className="flex items-start gap-2 pl-1">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                    <span>{renderInline(ulMatch[1])}</span>
+                  </div>
+                );
+              }
+              const olMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+              if (olMatch) {
+                return (
+                  <div key={lIdx} className="flex items-start gap-2 pl-1">
+                    <span className="shrink-0 font-semibold text-brand">{olMatch[1]}</span>
+                    <span>{renderInline(olMatch[2])}</span>
+                  </div>
+                );
+              }
+              return <p key={lIdx}>{renderInline(line)}</p>;
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Chatbot({ requiresKey }: { requiresKey?: string }) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -59,83 +129,13 @@ export function Chatbot({ requiresKey }: { requiresKey?: string }) {
     }
   };
 
-function renderInline(text: string): React.ReactNode[] {
-  const parts: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-  let last = 0;
-  let match: RegExpExecArray | null;
-  let idx = 0;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > last) parts.push(text.slice(last, match.index));
-    const token = match[0];
-    if (token.startsWith('**')) {
-      parts.push(<strong key={idx++} className="font-semibold text-ink">{token.slice(2, -2)}</strong>);
-    } else {
-      parts.push(<code key={idx++} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12px] text-slate-800">{token.slice(1, -1)}</code>);
-    }
-    last = match.index + token.length;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return parts;
-}
-
-function FormattedAnswer({ content }: { content: string }) {
-  const blocks = content.split(/(```[\s\S]*?```)/g);
-  return (
-    <div className="space-y-2 break-words">
-      {blocks.map((block, bIdx) => {
-        if (block.startsWith('```') && block.endsWith('```')) {
-          const code = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '');
-          return (
-            <pre key={bIdx} className="overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
-              <code>{code}</code>
-            </pre>
-          );
-        }
-        const lines = block.split('\n');
-        return (
-          <div key={bIdx} className="space-y-1.5">
-            {lines.map((line, lIdx) => {
-              const trimmed = line.trim();
-              if (!trimmed) return <div key={lIdx} className="h-1" />;
-              const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
-              if (hMatch) {
-                return <p key={lIdx} className="pt-1 font-bold text-ink">{renderInline(hMatch[1])}</p>;
-              }
-              const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
-              if (ulMatch) {
-                return (
-                  <div key={lIdx} className="flex items-start gap-2 pl-1">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                    <span>{renderInline(ulMatch[1])}</span>
-                  </div>
-                );
-              }
-              const olMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
-              if (olMatch) {
-                return (
-                  <div key={lIdx} className="flex items-start gap-2 pl-1">
-                    <span className="shrink-0 font-semibold text-brand">{olMatch[1]}</span>
-                    <span>{renderInline(olMatch[2])}</span>
-                  </div>
-                );
-              }
-              return <p key={lIdx}>{renderInline(line)}</p>;
-            })}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
   const suggestions = ['Explain quantum computing in simple words', 'Write a Python function to reverse a string', 'Give me 5 ideas for a weekend project', 'Draft a polite follow-up email to a client'];
 
   return (
     <div className="card overflow-hidden p-0">
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-brand-50/80 to-white px-5 py-3.5">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-linear-to-r from-brand-50/80 to-white px-5 py-3.5">
         <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand to-brand-dark text-white shadow-sm"><Icon name="Bot" size={18} /></span>
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-linear-to-br from-brand to-brand-dark text-white shadow-sm"><Icon name="Bot" size={18} /></span>
           <div>
             <p className="text-sm font-bold text-ink">UTILITYX Assistant</p>
             <p className="text-[11px] text-muted">Powered by an OpenAI-compatible API · requires a server key</p>
@@ -144,7 +144,7 @@ function FormattedAnswer({ content }: { content: string }) {
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setMessages([]); setNotice(null); }} disabled={busy || messages.length === 0}><Icon name="RotateCcw" size={14} /> New chat</button>
       </div>
 
-      <div ref={listRef} className="h-[380px] space-y-4 overflow-y-auto bg-slate-50/40 p-5 scrollbar-thin" aria-live="polite">
+      <div ref={listRef} className="h-95 space-y-4 overflow-y-auto bg-slate-50/40 p-5 scrollbar-thin" aria-live="polite">
         {messages.length === 0 && !busy && (
           <div className="grid h-full place-items-center text-center">
             <div className="max-w-md">
@@ -152,18 +152,18 @@ function FormattedAnswer({ content }: { content: string }) {
               <p className="mt-3 text-base font-bold text-ink">Ask me anything</p>
               <p className="mt-1 text-sm text-muted">Your messages are sent to the AI provider configured on this server. Do not share passwords, API keys or private documents.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {suggestions.map((s) => <button key={s} type="button" className="chip !normal-case hover:border-brand hover:text-brand" onClick={() => void send(s)}>{s}</button>)}
+                {suggestions.map((s) => <button key={s} type="button" className="chip normal-case! hover:border-brand hover:text-brand" onClick={() => void send(s)}>{s}</button>)}
               </div>
             </div>
           </div>
         )}
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === 'user' ? 'rounded-br-md bg-gradient-to-br from-brand to-brand-dark text-white shadow-sm' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800 shadow-sm'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === 'user' ? 'rounded-br-md bg-linear-to-br from-brand to-brand-dark text-white shadow-sm' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800 shadow-sm'}`}>
               {m.role === 'assistant' && (
                 <button type="button" className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline" onClick={() => navigator.clipboard?.writeText(m.content).catch(() => {})}><Icon name="Copy" size={11} /> Copy</button>
               )}
-              {m.role === 'assistant' ? <FormattedAnswer content={m.content} /> : <p className="whitespace-pre-wrap break-words">{m.content}</p>}
+              {m.role === 'assistant' ? <FormattedAnswer content={m.content} /> : <p className="whitespace-pre-wrap wrap-break-word">{m.content}</p>}
             </div>
           </div>
         ))}
@@ -180,7 +180,7 @@ function FormattedAnswer({ content }: { content: string }) {
         {notice && <div className="mb-3"><Alert type={notice.type}>{notice.text}</Alert></div>}
         <div className="flex items-end gap-2">
           <textarea
-            className="input min-h-[48px] flex-1 resize-none"
+            className="input min-h-12 flex-1 resize-none"
             rows={1}
             placeholder="Type your message… (Enter to send, Shift+Enter for a new line)"
             value={input}
@@ -190,7 +190,7 @@ function FormattedAnswer({ content }: { content: string }) {
             maxLength={8000}
             aria-label="Chat message"
           />
-          <button type="button" className="btn btn-primary !px-4" onClick={() => void send()} disabled={busy || !input.trim()} aria-label="Send message">
+          <button type="button" className="btn btn-primary px-4!" onClick={() => void send()} disabled={busy || !input.trim()} aria-label="Send message">
             {busy ? <Spinner /> : <Icon name="Send" size={17} />}
           </button>
         </div>
@@ -262,7 +262,7 @@ export function Translator() {
           <label className="label" htmlFor="tr-src">From</label>
           <select id="tr-src" className="input" value={source} onChange={(e) => setSource(e.target.value)}>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
         </div>
-        <button type="button" className="btn btn-secondary h-11 !px-3" onClick={swap} aria-label="Swap languages"><Icon name="ArrowLeftRight" size={17} /></button>
+        <button type="button" className="btn btn-secondary h-11 px-3!" onClick={swap} aria-label="Swap languages"><Icon name="ArrowLeftRight" size={17} /></button>
         <div>
           <label className="label" htmlFor="tr-tgt">To</label>
           <select id="tr-tgt" className="input" value={target} onChange={(e) => setTarget(e.target.value)}>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
@@ -274,14 +274,14 @@ export function Translator() {
             <label className="label" htmlFor="tr-text">Text</label>
             <span className={`text-[11px] font-semibold ${text.length > 500 ? 'text-rose-600' : 'text-muted'}`}>{text.length} / 500 characters</span>
           </div>
-          <textarea id="tr-text" className="input min-h-[190px]" rows={8} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste up to 500 characters…" />
+          <textarea id="tr-text" className="input min-h-47.5" rows={8} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste up to 500 characters…" />
         </div>
         <div>
           <div className="flex items-center justify-between">
             <span className="label">Translation</span>
             {translated && <CopyButton text={translated} />}
           </div>
-          <div className={`min-h-[190px] whitespace-pre-wrap break-words rounded-2xl border p-4 text-[15px] leading-relaxed ${translated ? 'border-blue-200 bg-gradient-to-br from-brand-50/60 to-white text-ink' : 'border-slate-200 bg-slate-50/60 text-muted'}`} aria-live="polite">
+          <div className={`min-h-47.5 whitespace-pre-wrap wrap-break-word rounded-2xl border p-4 text-[15px] leading-relaxed ${translated ? 'border-blue-200 bg-linear-to-br from-brand-50/60 to-white text-ink' : 'border-slate-200 bg-slate-50/60 text-muted'}`} aria-live="polite">
             {busy ? <span className="flex items-center gap-2 text-sm"><Spinner className="text-brand" /> Translating…</span> : translated || 'Translation appears here.'}
           </div>
         </div>
@@ -475,7 +475,7 @@ export function ImageGenerator() {
               <label className="label" htmlFor="ig-seed">Variation seed <span className="ml-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand">#{seed}</span></label>
               <div className="flex gap-2">
                 <input id="ig-seed" type="number" className="input" min={1} max={9999} value={seed} onChange={(e) => setSeed(Math.max(1, Math.min(9999, Number(e.target.value) || 1)))} />
-                <button type="button" className="btn btn-secondary !px-3" onClick={() => setSeed(Math.floor(Math.random() * 9999) + 1)} aria-label="Random seed"><Icon name="Shuffle" size={16} /></button>
+                <button type="button" className="btn btn-secondary px-3!" onClick={() => setSeed(Math.floor(Math.random() * 9999) + 1)} aria-label="Random seed"><Icon name="Shuffle" size={16} /></button>
               </div>
             </div>
           </div>
@@ -495,7 +495,7 @@ export function ImageGenerator() {
 
         <div className="flex flex-col items-center gap-3">
           <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 shadow-[0_24px_60px_-30px_rgba(23,37,84,0.5)]">
-            <canvas ref={canvasRef} width={size} height={size} className={`block h-auto w-[300px] max-w-full sm:w-[340px] ${busy ? 'animate-pulse opacity-60' : ''}`} aria-label="Generated artwork" />
+            <canvas ref={canvasRef} width={size} height={size} className={`block h-auto w-75 max-w-full sm:w-85 ${busy ? 'animate-pulse opacity-60' : ''}`} aria-label="Generated artwork" />
             {busy && (
               <div className="absolute inset-0 grid place-items-center bg-slate-900/30 backdrop-blur-[2px]">
                 <span className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-semibold text-brand shadow"><Spinner /> Composing shapes…</span>
@@ -510,7 +510,7 @@ export function ImageGenerator() {
               <p className="max-w-[320px] text-center text-[11px] text-muted">“{rendered.prompt}” · {ART_STYLES[rendered.style]?.label} · seed {rendered.seed} · hash {current.hash.toString(16).slice(0, 8)}</p>
             </>
           ) : (
-            <p className="max-w-[300px] text-center text-xs text-muted">Your artwork preview appears here. Press “Generate artwork” to render and save it.</p>
+            <p className="max-w-75 text-center text-xs text-muted">Your artwork preview appears here. Press “Generate artwork” to render and save it.</p>
           )}
         </div>
       </div>
@@ -596,7 +596,7 @@ export function PresentationMaker() {
       {!busy && error && <div className="mt-4"><Alert type="error">{error}</Alert></div>}
       {!busy && result && (
         <div className="card mt-5 animate-fade-up overflow-hidden" role="status" aria-live="polite">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-emerald-50/70 to-white px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-linear-to-r from-emerald-50/70 to-white px-5 py-4">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-700"><Icon name="CircleCheck" size={18} /></span>
               <div className="min-w-0">
