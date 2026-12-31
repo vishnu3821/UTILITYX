@@ -40,18 +40,18 @@ export function Pager({ page, pages, onPage }: { page: number; pages: number; on
   );
 }
 
-function Chart({ title, data, color }: { title: string; data: { day: string; count: number }[]; color: string }) {
+function Chart({ title, data, color, suffix = '', summary }: { title: string; data: { day: string; count: number }[]; color: string; suffix?: string; summary?: string }) {
   const max = Math.max(1, ...data.map((d) => d.count));
   return (
     <div className="rounded-2xl border border-slate-100 bg-slate-50/50 p-4">
       <div className="flex items-center justify-between">
         <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{title}</p>
-        <p className="text-xs font-semibold text-ink">{data.reduce((s, d) => s + d.count, 0)} total · 14 days</p>
+        <p className="text-xs font-semibold text-ink">{summary ?? `${data.reduce((s, d) => s + d.count, 0)} total · 14 days`}</p>
       </div>
       <div className="mt-3 flex h-28 items-end gap-1.5" role="img" aria-label={`${title} bar chart, last 14 days`}>
         {data.map((d) => (
           <div key={d.day} className="group relative flex h-full flex-1 flex-col justify-end">
-            <span className="pointer-events-none absolute -top-7 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white group-hover:block">{d.day.slice(5)}: {d.count}</span>
+            <span className="pointer-events-none absolute -top-7 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white group-hover:block">{d.day.slice(5)}: {d.count}{suffix}</span>
             <span className="w-full rounded-t-md transition-all group-hover:opacity-80" style={{ height: `${Math.max(3, (d.count / max) * 100)}%`, background: color }} />
           </div>
         ))}
@@ -74,8 +74,8 @@ interface StatsData {
     tickets: { total: number; open: number };
     savedResults: number;
   };
-  charts: { signups: { day: string; count: number }[]; jobs: { day: string; count: number }[]; runs: { day: string; count: number }[] };
-  topTools: { id: string; name: string; category_id: string; uses: number }[];
+  charts: { signups: { day: string; count: number }[]; jobs: { day: string; count: number }[]; runs: { day: string; count: number }[]; failureRates?: { day: string; count: number; total: number; failed: number }[] };
+  topTools: { id: string; name: string; category_id: string; categoryName?: string; uses: number }[];
   categoryUsage: { category: string; name: string; runs: number }[];
   recentUsers: { id: string; email: string; name: string; role: string; emailVerified: boolean; status: string; createdAt: string }[];
 }
@@ -103,6 +103,10 @@ export function AdminOverview() {
     { label: 'Saved results', value: s.savedResults, sub: 'Across all users', icon: 'Star', href: '/admin/users' },
   ];
   const maxCat = Math.max(1, ...data.categoryUsage.map((c) => c.runs));
+  const maxToolUses = Math.max(1, ...data.topTools.map((t) => t.uses));
+  const failTotal = (data.charts.failureRates || []).reduce((acc, d) => acc + d.total, 0);
+  const failCount = (data.charts.failureRates || []).reduce((acc, d) => acc + d.failed, 0);
+  const overallFailRate = failTotal > 0 ? Math.round((failCount / failTotal) * 100) : 0;
   return (
     <div className="space-y-6">
       <PageHead title="Admin overview" icon="LayoutDashboard" subtitle="Live analytics from the database. Every number is real data — nothing is simulated." right={<button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}><Icon name="RefreshCw" size={14} /> Refresh</button>} />
@@ -120,22 +124,31 @@ export function AdminOverview() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         <Chart title="New signups" data={data.charts.signups} color="linear-gradient(180deg,#2563EB,#60A5FA)" />
         <Chart title="Server jobs" data={data.charts.jobs} color="linear-gradient(180deg,#7C3AED,#C4B5FD)" />
-        <Chart title="Tool runs" data={data.charts.runs} color="linear-gradient(180deg,#0EA5E9,#7DD3FC)" />
+        <Chart title="Daily active tool runs" data={data.charts.runs} color="linear-gradient(180deg,#0EA5E9,#7DD3FC)" />
+        <Chart title="Daily failure rate (%)" data={data.charts.failureRates || []} color="linear-gradient(180deg,#F43F5E,#FDA4AF)" suffix="%" summary={`${overallFailRate}% avg · 14 days`} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="card p-5">
-          <h2 className="text-base font-bold text-ink">Most used tools</h2>
+          <h2 className="text-base font-bold text-ink">Top 10 most used tools</h2>
           {data.topTools.length === 0 ? <p className="mt-2 text-sm text-muted">No tool usage recorded yet.</p> : (
-            <ul className="mt-3 space-y-2.5">
+            <ul className="mt-3 space-y-3">
               {data.topTools.map((t, i) => (
-                <li key={t.id} className="flex items-center gap-3 text-sm">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-extrabold text-slate-600">{i + 1}</span>
-                  <Link href={`/tools/${t.id}`} className="min-w-0 flex-1 truncate font-semibold text-ink hover:text-brand">{t.name}</Link>
-                  <span className="text-xs font-semibold tabular-nums text-slate-600">{t.uses} use{t.uses === 1 ? '' : 's'}</span>
+                <li key={t.id} className="space-y-1 text-sm">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-extrabold text-slate-600">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/tools/${t.id}`} className="block truncate font-semibold text-ink hover:text-brand">{t.name}</Link>
+                      {t.categoryName && <span className="text-[11px] text-muted">{t.categoryName}</span>}
+                    </div>
+                    <span className="text-xs font-semibold tabular-nums text-slate-600">{t.uses} use{t.uses === 1 ? '' : 's'}</span>
+                  </div>
+                  <div className="ml-10 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-linear-to-r from-brand to-sky-400" style={{ width: `${Math.max(4, (t.uses / maxToolUses) * 100)}%` }} />
+                  </div>
                 </li>
               ))}
             </ul>

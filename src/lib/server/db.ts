@@ -158,6 +158,13 @@ CREATE TABLE IF NOT EXISTS saved_results (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shared_results (
+  id TEXT PRIMARY KEY,
+  result_id TEXT NOT NULL REFERENCES saved_results(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS feedback (
   id TEXT PRIMARY KEY,
   user_id TEXT,

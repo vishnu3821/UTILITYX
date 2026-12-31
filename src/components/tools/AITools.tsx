@@ -80,14 +80,38 @@ function FormattedAnswer({ content }: { content: string }) {
   );
 }
 
+const STUDY_PRESETS = [
+  { label: 'Summarize Notes', prefix: 'Summarize these notes into clear bullet points with key definitions:\n\n' },
+  { label: 'Explain Simply', prefix: 'Explain this topic in simple words with a real-life example: ' },
+  { label: 'Debug My Code', prefix: 'Find the bug in this code, explain why it happens, and show the fixed code:\n\n' },
+  { label: 'Quiz Me', prefix: 'Create 5 multiple-choice practice questions with answers on: ' },
+] as const;
+
 export function Chatbot({ requiresKey }: { requiresKey?: string }) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'error' | 'info'; text: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const { record } = useToolRuntime();
   const elapsed = useElapsed(busy);
+
+  const exportNotes = () => {
+    if (messages.length === 0) return;
+    const md = [
+      `# UTILITYX Study Notes`,
+      `Exported on ${new Date().toLocaleString()}`,
+      '',
+      ...messages.map((m) => (m.role === 'user' ? `## Question\n${m.content}` : `### Answer\n${m.content}`)),
+    ].join('\n\n');
+    downloadBlob(`utilityx-study-notes-${Date.now()}.md`, new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+  };
+
+  const applyPreset = (prefix: string) => {
+    setInput(prefix);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
@@ -141,7 +165,10 @@ export function Chatbot({ requiresKey }: { requiresKey?: string }) {
             <p className="text-[11px] text-muted">Powered by an OpenAI-compatible API · requires a server key</p>
           </div>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setMessages([]); setNotice(null); }} disabled={busy || messages.length === 0}><Icon name="RotateCcw" size={14} /> New chat</button>
+        <div className="flex items-center gap-2">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={exportNotes} disabled={busy || messages.length === 0}><Icon name="Download" size={14} /> Export .md</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setMessages([]); setNotice(null); }} disabled={busy || messages.length === 0}><Icon name="RotateCcw" size={14} /> New chat</button>
+        </div>
       </div>
 
       <div ref={listRef} className="h-95 space-y-4 overflow-y-auto bg-slate-50/40 p-5 scrollbar-thin" aria-live="polite">
@@ -178,8 +205,17 @@ export function Chatbot({ requiresKey }: { requiresKey?: string }) {
 
       <div className="border-t border-slate-100 bg-white p-4">
         {notice && <div className="mb-3"><Alert type={notice.type}>{notice.text}</Alert></div>}
+        <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-slate-400">Study presets:</span>
+          {STUDY_PRESETS.map((p) => (
+            <button key={p.label} type="button" onClick={() => applyPreset(p.prefix)} disabled={busy} className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-brand hover:bg-brand-50/50 hover:text-brand disabled:opacity-50">
+              {p.label}
+            </button>
+          ))}
+        </div>
         <div className="flex items-end gap-2">
           <textarea
+            ref={inputRef}
             className="input min-h-12 flex-1 resize-none"
             rows={1}
             placeholder="Type your message… (Enter to send, Shift+Enter for a new line)"
@@ -522,21 +558,88 @@ export function ImageGenerator() {
 
 interface PptxResult { filename: string; size: number; durationMs: number; meta: Record<string, unknown>; note: string; downloadUrl: string }
 
+interface PreviewSlide {
+  title: string;
+  bullets: string[];
+  notes?: string;
+  imageUrl?: string;
+  align?: 'left' | 'center';
+  fontSize?: 'sm' | 'md' | 'lg';
+  bold?: boolean;
+}
+
+const SLIDE_THEMES = [
+  { id: 'corporate-blue', label: 'Corporate Blue', swatch: '#2563EB', bg: 'bg-[#F7FAFF]', slideBg: 'bg-white', text: 'text-[#172554]', body: 'text-slate-700', bar: 'bg-[#2563EB]', border: 'border-blue-200' },
+  { id: 'dark-tech', label: 'Dark Tech', swatch: '#38BDF8', bg: 'bg-slate-900', slideBg: 'bg-slate-900', text: 'text-slate-50', body: 'text-slate-300', bar: 'bg-sky-400', border: 'border-slate-700' },
+  { id: 'minimal-light', label: 'Minimal Light', swatch: '#18181B', bg: 'bg-zinc-50', slideBg: 'bg-white', text: 'text-zinc-900', body: 'text-zinc-700', bar: 'bg-zinc-900', border: 'border-zinc-200' },
+  { id: 'emerald', label: 'Emerald', swatch: '#059669', bg: 'bg-emerald-50/70', slideBg: 'bg-white', text: 'text-emerald-950', body: 'text-slate-700', bar: 'bg-emerald-600', border: 'border-emerald-200' },
+] as const;
+
 export function PresentationMaker() {
   const [topic, setTopic] = useState('');
   const [audience, setAudience] = useState('');
   const [slideCount, setSlideCount] = useState(8);
+  const [theme, setTheme] = useState<string>('corporate-blue');
+  const [includeImages, setIncludeImages] = useState(true);
   const [keyPoints, setKeyPoints] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PptxResult | null>(null);
+  const [previewIdx, setPreviewIdx] = useState(0);
+  const [editedSlides, setEditedSlides] = useState<PreviewSlide[]>([]);
+  const [editingSlide, setEditingSlide] = useState(false);
+  const [hasEdits, setHasEdits] = useState(false);
+  const [fullPreview, setFullPreview] = useState(false);
+  const [clarifyQuestion, setClarifyQuestion] = useState<string | null>(null);
+  const [clarification, setClarification] = useState('');
+  const [studioId, setStudioId] = useState<string>('latest');
   const elapsed = useElapsed(busy);
+
+  const syncStudio = (slides: PreviewSlide[], resData: PptxResult | null, deckTheme = theme) => {
+    if (!resData || slides.length === 0 || typeof window === 'undefined') return;
+    const id = studioId === 'latest' ? `deck_${Date.now()}` : studioId;
+    if (studioId === 'latest') setStudioId(id);
+    try {
+      const payload = JSON.stringify({
+        id,
+        topic: topic.trim(),
+        audience: audience.trim(),
+        theme: deckTheme,
+        includeImages,
+        slides,
+        downloadUrl: resData.downloadUrl,
+        filename: resData.filename,
+      });
+      localStorage.setItem(`utilityx_pptx_studio_${id}`, payload);
+      localStorage.setItem('utilityx_pptx_studio_latest', payload);
+    } catch {
+      /* ignore */
+    }
+  };
   const { record } = useToolRuntime();
 
-  const run = async (e?: React.FormEvent) => {
+  useEffect(() => {
+    if (!fullPreview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullPreview(false);
+      else if (e.key === 'ArrowRight') setPreviewIdx((i) => Math.min(editedSlides.length - 1, i + 1));
+      else if (e.key === 'ArrowLeft') setPreviewIdx((i) => Math.max(0, i - 1));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullPreview, editedSlides.length]);
+
+  const run = async (e?: React.FormEvent, customSlides?: PreviewSlide[], clarifyText?: string) => {
     e?.preventDefault();
     setError(null);
-    setResult(null);
+    setClarifyQuestion(null);
+    if (!customSlides) {
+      setResult(null);
+      setPreviewIdx(0);
+      setEditedSlides([]);
+      setEditingSlide(false);
+      setHasEdits(false);
+    }
     if (!topic.trim()) {
       setError('Enter a presentation topic first.');
       return;
@@ -544,17 +647,40 @@ export function PresentationMaker() {
     setBusy(true);
     const started = Date.now();
     try {
+      const options: Record<string, string> = {
+        topic: topic.trim(),
+        audience: audience.trim(),
+        slideCount: String(slideCount),
+        keyPoints,
+        theme,
+        includeImages: includeImages ? 'true' : 'false',
+      };
+      if (clarifyText?.trim()) {
+        options.clarification = clarifyText.trim();
+      }
+      if (customSlides && customSlides.length > 0) {
+        options.customSlides = JSON.stringify({ title: topic.trim(), slides: customSlides });
+      }
       const res = await fetch('/api/v1/process', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool: 'ai-presentation-maker', options: { topic: topic.trim(), audience: audience.trim(), slideCount: String(slideCount), keyPoints } }),
+        body: JSON.stringify({ tool: 'ai-presentation-maker', options }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setError(json.error || `Could not create the presentation (HTTP ${res.status}).`);
-        record('Presentation generation failed', 'failed', Date.now() - started);
+        if (json.code === 'needs_clarification') {
+          setClarifyQuestion(json.error || 'Please clarify what specific subtopics or angle you want covered.');
+        } else {
+          setError(json.error || `Could not create the presentation (HTTP ${res.status}).`);
+          record('Presentation generation failed', 'failed', Date.now() - started);
+        }
       } else {
         setResult(json.data);
+        const slides = Array.isArray(json.data?.meta?.previewSlides) ? (json.data.meta.previewSlides as PreviewSlide[]) : [];
+        setEditedSlides(slides);
+        setEditingSlide(false);
+        setHasEdits(false);
+        syncStudio(slides, json.data, String(json.data?.meta?.theme || theme));
         record(`${json.data.filename} (${json.data.meta?.slides || slideCount} slides)`, 'success', Date.now() - started);
       }
     } catch {
@@ -562,6 +688,86 @@ export function PresentationMaker() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const updateSlide = (idx: number, patch: Partial<PreviewSlide>) => {
+    const next = editedSlides.map((s, i) => (i === idx ? { ...s, ...patch } : s));
+    setEditedSlides(next);
+    setHasEdits(true);
+    syncStudio(next, result);
+  };
+
+  const toggleBulletBold = (slideIdx: number, bulletIdx: number) => {
+    const s = editedSlides[slideIdx];
+    if (!s) return;
+    const b = s.bullets[bulletIdx] ?? '';
+    const isBold = /^\*\*(.+)\*\*$/.test(b.trim());
+    const next = isBold ? b.trim().replace(/^\*\*(.+)\*\*$/, '$1') : `**${b.trim()}**`;
+    updateSlide(slideIdx, { bullets: s.bullets.map((x, i) => (i === bulletIdx ? next : x)) });
+  };
+
+  const moveBullet = (slideIdx: number, bulletIdx: number, dir: -1 | 1) => {
+    const s = editedSlides[slideIdx];
+    if (!s) return;
+    const target = bulletIdx + dir;
+    if (target < 0 || target >= s.bullets.length) return;
+    const copy = [...s.bullets];
+    [copy[bulletIdx], copy[target]] = [copy[target], copy[bulletIdx]];
+    updateSlide(slideIdx, { bullets: copy });
+  };
+
+  const addSlideAfter = (idx: number) => {
+    const blank: PreviewSlide = { title: 'New Slide', bullets: ['Add your first point here', 'Add supporting detail'], align: 'left', fontSize: 'md' };
+    setEditedSlides((prev) => [...prev.slice(0, idx + 1), blank, ...prev.slice(idx + 1)]);
+    setPreviewIdx(idx + 1);
+    setEditingSlide(true);
+    setHasEdits(true);
+  };
+
+  const deleteSlideAt = (idx: number) => {
+    if (editedSlides.length <= 1) return;
+    setEditedSlides((prev) => prev.filter((_, i) => i !== idx));
+    setPreviewIdx((i) => Math.max(0, Math.min(i, editedSlides.length - 2)));
+    setHasEdits(true);
+  };
+
+  const renderSlideCard = (s: PreviewSlide, idx: number, total: number, activeTheme: (typeof SLIDE_THEMES)[number], isFullscreen = false) => {
+    const sizeCls = s.fontSize === 'sm' ? (isFullscreen ? 'text-sm' : 'text-xs') : s.fontSize === 'lg' ? (isFullscreen ? 'text-xl' : 'text-base') : (isFullscreen ? 'text-base sm:text-lg' : 'text-sm');
+    const centered = s.align === 'center';
+    return (
+      <div className={`relative overflow-hidden rounded-2xl border ${activeTheme.border} ${idx === 0 ? activeTheme.bg : activeTheme.slideBg} ${isFullscreen ? 'aspect-video w-full p-8 sm:p-12 shadow-2xl flex flex-col justify-between' : 'p-6 shadow-sm'}`}>
+        <div className={`absolute top-0 left-0 ${idx === 0 ? 'h-full w-2' : 'h-1.5 w-full'} ${activeTheme.bar}`} />
+        <div className={`${idx === 0 ? 'pl-3 py-4 my-auto' : 'pt-2'} ${centered ? 'text-center' : ''}`}>
+          <p className={`font-extrabold tracking-tight ${isFullscreen ? 'text-2xl sm:text-4xl' : 'text-lg sm:text-xl'} ${activeTheme.text}`}>{s.title}</p>
+          <div className={`mt-4 ${s.imageUrl && idx > 0 ? 'grid gap-5 sm:grid-cols-5 sm:items-start' : ''}`}>
+            <ul className={`space-y-2.5 ${sizeCls} ${activeTheme.body} ${s.bold ? 'font-bold' : ''} ${s.imageUrl && idx > 0 ? 'sm:col-span-3' : ''}`}>
+              {s.bullets.filter((b) => b.trim()).map((b, bIdx) => {
+                const isBulletBold = /^\*\*(.+)\*\*$/.test(b.trim());
+                const clean = b.trim().replace(/^\*\*(.+)\*\*$/, '$1');
+                return (
+                  <li key={bIdx} className={`flex items-start gap-2.5 ${centered ? 'justify-center' : ''} ${isBulletBold ? 'font-bold' : ''}`}>
+                    {!centered && <span className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${activeTheme.bar}`} />}
+                    <span>{clean}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {s.imageUrl && idx > 0 && (
+              <div className="overflow-hidden rounded-xl border border-black/10 sm:col-span-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={s.imageUrl} alt={s.title} className={`${isFullscreen ? 'h-56 sm:h-72' : 'h-40'} w-full object-cover`} />
+              </div>
+            )}
+          </div>
+        </div>
+        {isFullscreen && (
+          <div className="mt-4 flex items-center justify-between text-xs opacity-60">
+            <span className={activeTheme.body}>UTILITYX</span>
+            <span className={activeTheme.body}>{idx + 1} / {total}</span>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -581,18 +787,65 @@ export function PresentationMaker() {
             <input id="pm-count" type="range" min={3} max={20} value={slideCount} onChange={(e) => setSlideCount(Number(e.target.value))} className="mt-2 w-full" />
           </div>
           <div className="sm:col-span-2">
+            <span className="label">Slide theme</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SLIDE_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTheme(t.id)}
+                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${theme === t.id ? 'border-brand bg-brand-50/70 text-ink shadow-xs' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+                >
+                  <span className="h-4 w-4 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: t.swatch }} />
+                  <span className="truncate">{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="sm:col-span-2">
             <label className="label" htmlFor="pm-points">Key points (optional, one per line)</label>
             <textarea id="pm-points" className="input" rows={4} placeholder={'Why it matters\nMain technologies\nCosts and benefits\nFuture outlook'} value={keyPoints} onChange={(e) => setKeyPoints(e.target.value)} />
             <p className="mt-1.5 text-xs text-muted">Each key point becomes its own slide. Without key points, a standard structure is generated (overview, background, key ideas, benefits, challenges, conclusion).</p>
           </div>
+          <div className="sm:col-span-2">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-ink">
+              <input type="checkbox" checked={includeImages} onChange={(e) => setIncludeImages(e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-brand" />
+              Include relevant topic images on slides (embedded automatically into .pptx)
+            </label>
+          </div>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? <Spinner /> : <Icon name="Presentation" size={16} />} {busy ? 'Building slides…' : 'Create PowerPoint (.pptx)'}</button>
-          <button type="button" className="btn btn-secondary" onClick={() => { setTopic(''); setAudience(''); setSlideCount(8); setKeyPoints(''); setResult(null); setError(null); }} disabled={busy}><Icon name="RotateCcw" size={15} /> Reset</button>
+          <button type="button" className="btn btn-secondary" onClick={() => { setTopic(''); setAudience(''); setSlideCount(8); setTheme('corporate-blue'); setKeyPoints(''); setResult(null); setError(null); setClarifyQuestion(null); setClarification(''); setPreviewIdx(0); setEditedSlides([]); setEditingSlide(false); setHasEdits(false); }} disabled={busy}><Icon name="RotateCcw" size={15} /> Reset</button>
           <span className="text-xs text-muted">Real .pptx file built on the server with PptxGenJS.</span>
         </div>
       </form>
       {busy && <ProcessingPanel stage="Writing slide outline and building the PowerPoint file…" elapsedMs={elapsed} />}
+      {!busy && clarifyQuestion && (
+        <div className="card mt-4 border-blue-200 bg-blue-50/60 p-5" role="status">
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"><Icon name="HelpCircle" size={18} /></span>
+            <div className="flex-1 space-y-3">
+              <div>
+                <p className="text-sm font-bold text-ink">Quick clarification needed for accurate slides</p>
+                <p className="mt-1 text-sm text-slate-700">{clarifyQuestion}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="input bg-white flex-1 min-w-56"
+                  placeholder="Type your focus, subject, or details…"
+                  value={clarification}
+                  onChange={(e) => setClarification(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && clarification.trim()) { e.preventDefault(); void run(undefined, undefined, clarification); } }}
+                />
+                <button type="button" className="btn btn-primary btn-sm" disabled={!clarification.trim()} onClick={() => void run(undefined, undefined, clarification)}>
+                  <Icon name="Sparkles" size={14} /> Generate slides
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {!busy && error && <div className="mt-4"><Alert type="error">{error}</Alert></div>}
       {!busy && result && (
         <div className="card mt-5 animate-fade-up overflow-hidden" role="status" aria-live="polite">
@@ -604,11 +857,218 @@ export function PresentationMaker() {
                 <p className="text-[11px] text-muted">{String(result.meta?.slides ?? '')} slides · {formatBytes(result.size)} · built in {formatDuration(result.durationMs)} · link valid 60 minutes</p>
               </div>
             </div>
-            <a href={result.downloadUrl} download={result.filename} className="btn btn-primary btn-sm"><Icon name="Download" size={15} /> Download .pptx</a>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasEdits && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => void run(undefined, editedSlides)} disabled={busy}>
+                  <Icon name="RefreshCw" size={14} /> Rebuild .pptx
+                </button>
+              )}
+              <a href={result.downloadUrl} download={result.filename} className="btn btn-primary btn-sm"><Icon name="Download" size={15} /> Download .pptx</a>
+            </div>
           </div>
-          <div className="p-5">
+          <div className="p-5 space-y-4">
             {result.note && <Alert type="info">{result.note}</Alert>}
-            <div className="mt-3"><CopyButton text={typeof window !== 'undefined' ? `${window.location.origin}${result.downloadUrl}` : result.downloadUrl} label="Copy download link" /></div>
+            {editedSlides.length > 0 && (() => {
+              const safeIdx = Math.min(previewIdx, editedSlides.length - 1);
+              const currentSlide = editedSlides[safeIdx];
+              const activeTheme = SLIDE_THEMES.find((t) => t.id === (result.meta?.theme || theme)) || SLIDE_THEMES[0];
+              return (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Slide Preview ({safeIdx + 1} / {editedSlides.length})</p>
+                      {hasEdits && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Edited — click Rebuild .pptx</span>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <a
+                        href={`/presentation-preview?id=${encodeURIComponent(studioId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <Icon name="ExternalLink" size={13} /> Open Full Preview ↗
+                      </a>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFullPreview(true)}>
+                        <Icon name="Maximize2" size={13} /> Fullscreen
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingSlide((v) => !v)}>
+                        <Icon name={editingSlide ? 'Check' : 'Pencil'} size={13} /> {editingSlide ? 'Done' : 'Edit slide'}
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm px-2.5!" disabled={safeIdx <= 0} onClick={() => setPreviewIdx((i) => Math.max(0, i - 1))} aria-label="Previous slide"><Icon name="ChevronLeft" size={14} /></button>
+                      <button type="button" className="btn btn-secondary btn-sm px-2.5!" disabled={safeIdx >= editedSlides.length - 1} onClick={() => setPreviewIdx((i) => Math.min(editedSlides.length - 1, i + 1))} aria-label="Next slide"><Icon name="ChevronRight" size={14} /></button>
+                    </div>
+                  </div>
+                  {editingSlide ? (
+                    <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => updateSlide(safeIdx, { bold: !currentSlide.bold })}
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold transition ${currentSlide.bold ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'}`}
+                            title="Bold all slide text"
+                          >
+                            B
+                          </button>
+                          <div className="flex overflow-hidden rounded-lg border border-slate-200 bg-white">
+                            {(['left', 'center'] as const).map((al) => (
+                              <button
+                                key={al}
+                                type="button"
+                                onClick={() => updateSlide(safeIdx, { align: al })}
+                                className={`px-2.5 py-1 text-xs font-semibold capitalize transition ${(currentSlide.align || 'left') === al ? 'bg-brand text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                              >
+                                {al}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex overflow-hidden rounded-lg border border-slate-200 bg-white">
+                            {([['sm', 'S'], ['md', 'M'], ['lg', 'L']] as const).map(([val, lbl]) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() => updateSlide(safeIdx, { fontSize: val })}
+                                className={`px-2.5 py-1 text-xs font-semibold transition ${(currentSlide.fontSize || 'md') === val ? 'bg-brand text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                                title={`Font size ${lbl}`}
+                              >
+                                {lbl}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => addSlideAfter(safeIdx)}>
+                            <Icon name="Plus" size={13} /> Add slide
+                          </button>
+                          {editedSlides.length > 1 && (
+                            <button type="button" className="btn btn-secondary btn-sm text-rose-600!" onClick={() => deleteSlideAt(safeIdx)}>
+                              <Icon name="Trash2" size={13} /> Delete
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="label" htmlFor="pm-edit-title">Slide {safeIdx + 1} title</label>
+                        <input
+                          id="pm-edit-title"
+                          className="input bg-white font-semibold"
+                          value={currentSlide.title}
+                          onChange={(e) => updateSlide(safeIdx, { title: e.target.value })}
+                          maxLength={140}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="label mb-0!">Bullet points</span>
+                          <button
+                            type="button"
+                            className="text-xs font-semibold text-brand hover:underline"
+                            onClick={() => updateSlide(safeIdx, { bullets: [...currentSlide.bullets, 'New point'] })}
+                          >
+                            + Add bullet
+                          </button>
+                        </div>
+                        {currentSlide.bullets.map((b, bIdx) => {
+                          const isB = /^\*\*(.+)\*\*$/.test(b.trim());
+                          return (
+                            <div key={bIdx} className="flex items-center gap-1.5">
+                              <input
+                                className={`input bg-white text-sm ${isB ? 'font-bold' : ''}`}
+                                value={b.replace(/^\*\*(.+)\*\*$/, '$1')}
+                                onChange={(e) => {
+                                  const val = isB ? `**${e.target.value}**` : e.target.value;
+                                  updateSlide(safeIdx, { bullets: currentSlide.bullets.map((x, i) => (i === bIdx ? val : x)) });
+                                }}
+                                aria-label={`Bullet ${bIdx + 1}`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => toggleBulletBold(safeIdx, bIdx)}
+                                className={`h-9 w-9 shrink-0 rounded-xl border text-xs font-extrabold transition ${isB ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}`}
+                                title="Toggle bold"
+                              >
+                                B
+                              </button>
+                              <button type="button" disabled={bIdx === 0} onClick={() => moveBullet(safeIdx, bIdx, -1)} className="h-9 w-8 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40" title="Move up"><Icon name="ChevronUp" size={14} className="mx-auto" /></button>
+                              <button type="button" disabled={bIdx === currentSlide.bullets.length - 1} onClick={() => moveBullet(safeIdx, bIdx, 1)} className="h-9 w-8 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40" title="Move down"><Icon name="ChevronDown" size={14} className="mx-auto" /></button>
+                              <button
+                                type="button"
+                                onClick={() => updateSlide(safeIdx, { bullets: currentSlide.bullets.filter((_, i) => i !== bIdx) })}
+                                className="h-9 w-8 shrink-0 rounded-xl border border-slate-200 bg-white text-rose-600 hover:bg-rose-50"
+                                title="Remove bullet"
+                              >
+                                <Icon name="X" size={14} className="mx-auto" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {safeIdx > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <label className="label" htmlFor="pm-edit-img">Slide image URL (optional)</label>
+                            {currentSlide.imageUrl && (
+                              <button type="button" className="text-xs font-semibold text-rose-600 hover:underline" onClick={() => updateSlide(safeIdx, { imageUrl: '' })}>Remove image</button>
+                            )}
+                          </div>
+                          <input
+                            id="pm-edit-img"
+                            className="input bg-white text-xs"
+                            placeholder="https://... (leave empty for text-only slide)"
+                            value={currentSlide.imageUrl || ''}
+                            onChange={(e) => updateSlide(safeIdx, { imageUrl: e.target.value })}
+                          />
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingSlide(false)}>Preview slide</button>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void run(undefined, editedSlides)} disabled={busy}>
+                          <Icon name="RefreshCw" size={14} /> Rebuild .pptx with edits
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    renderSlideCard(currentSlide, safeIdx, editedSlides.length, activeTheme, false)
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {editedSlides.map((s, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setPreviewIdx(idx)}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${safeIdx === idx ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        {idx + 1}. {s.title.slice(0, 22)}{s.title.length > 22 ? '…' : ''}
+                      </button>
+                    ))}
+                  </div>
+                  {fullPreview && (
+                    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Full presentation preview">
+                      <div className="mb-4 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 text-white">
+                        <div className="flex items-center gap-3">
+                          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold">Slide {safeIdx + 1} / {editedSlides.length}</span>
+                          <span className="hidden text-xs text-slate-300 sm:inline">Use ← / → arrow keys to navigate · Esc to close</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button type="button" className="btn btn-secondary btn-sm" disabled={safeIdx <= 0} onClick={() => setPreviewIdx((i) => Math.max(0, i - 1))}><Icon name="ChevronLeft" size={14} /> Prev</button>
+                          <button type="button" className="btn btn-secondary btn-sm" disabled={safeIdx >= editedSlides.length - 1} onClick={() => setPreviewIdx((i) => Math.min(editedSlides.length - 1, i + 1))}>Next <Icon name="ChevronRight" size={14} /></button>
+                          <a href={result.downloadUrl} download={result.filename} className="btn btn-primary btn-sm"><Icon name="Download" size={14} /> Download .pptx</a>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFullPreview(false)}><Icon name="X" size={14} /> Close</button>
+                        </div>
+                      </div>
+                      <div className="w-full max-w-5xl">
+                        {renderSlideCard(currentSlide, safeIdx, editedSlides.length, activeTheme, true)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            <div><CopyButton text={typeof window !== 'undefined' ? `${window.location.origin}${result.downloadUrl}` : result.downloadUrl} label="Copy download link" /></div>
           </div>
         </div>
       )}

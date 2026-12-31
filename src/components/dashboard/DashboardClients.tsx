@@ -137,6 +137,10 @@ export function SavedResultsClient() {
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
+  const [shareTarget, setShareTarget] = useState<string | null>(null);
+  const [shareExpiry, setShareExpiry] = useState<string>('168');
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareLinks, setShareLinks] = useState<Record<string, { url: string; expiresAt: string | null }>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -168,6 +172,42 @@ export function SavedResultsClient() {
       setRows((r) => r.map((x) => (x.id === editing.id ? { ...x, title: editing.title.trim() } : x)));
       setEditing(null);
     } else setError('Could not rename that result.');
+  };
+
+  const createShare = async (id: string) => {
+    setShareBusy(true);
+    setError('');
+    try {
+      const hours = shareExpiry === 'never' ? null : Number(shareExpiry);
+      const res = await fetch(`/api/v1/results/${id}/share`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresInHours: hours }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Could not create share link.');
+      const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${json.data.shareUrl}` : json.data.shareUrl;
+      setShareLinks((prev) => ({ ...prev, [id]: { url: fullUrl, expiresAt: json.data.expiresAt } }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const revokeShare = async (id: string) => {
+    setShareBusy(true);
+    try {
+      await fetch(`/api/v1/results/${id}/share`, { method: 'DELETE' });
+      setShareLinks((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setShareTarget(null);
+    } finally {
+      setShareBusy(false);
+    }
   };
 
   return (
@@ -211,12 +251,42 @@ export function SavedResultsClient() {
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpenId(openId === r.id ? null : r.id)}><Icon name={openId === r.id ? 'EyeOff' : 'Eye'} size={14} /> {openId === r.id ? 'Hide' : 'View'}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShareTarget(shareTarget === r.id ? null : r.id)}><Icon name="Share2" size={14} /> Share</button>
                   <CopyButton text={r.content} label="" className="btn btn-secondary btn-sm px-2.5!" />
                   <button type="button" className="btn btn-secondary btn-sm px-2.5!" onClick={() => downloadBlob(`${r.title.replace(/[^a-z0-9-_ ]/gi, '').replace(/\s+/g, '-').toLowerCase() || 'saved-result'}.txt`, new Blob([r.content], { type: 'text/plain;charset=utf-8' }))} aria-label="Download result"><Icon name="Download" size={14} /></button>
                   <button type="button" className="btn btn-secondary btn-sm px-2.5!" onClick={() => setEditing({ id: r.id, title: r.title })} aria-label="Rename result"><Icon name="PenLine" size={14} /></button>
                   <button type="button" className="btn btn-secondary btn-sm px-2.5! text-rose-600!" onClick={() => remove(r.id)} aria-label="Delete result"><Icon name="Trash2" size={14} /></button>
                 </div>
               </div>
+              {shareTarget === r.id && (
+                <div className="border-t border-slate-100 bg-brand-50/40 px-4 py-3 sm:px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-ink">Public link expiry:</span>
+                      <select className="input w-auto! py-1! text-xs" value={shareExpiry} onChange={(e) => setShareExpiry(e.target.value)} aria-label="Share link expiry">
+                        <option value="24">24 hours</option>
+                        <option value="168">7 days</option>
+                        <option value="720">30 days</option>
+                        <option value="never">Never expires</option>
+                      </select>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => void createShare(r.id)} disabled={shareBusy}>
+                        {shareBusy ? <Spinner /> : <Icon name="Link2" size={13} />} {shareLinks[r.id] ? 'Regenerate link' : 'Create share link'}
+                      </button>
+                      {shareLinks[r.id] && (
+                        <button type="button" className="btn btn-secondary btn-sm text-rose-600!" onClick={() => void revokeShare(r.id)} disabled={shareBusy}>
+                          Revoke
+                        </button>
+                      )}
+                    </div>
+                    {shareLinks[r.id] && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="max-w-xs truncate rounded bg-white px-2 py-1 text-xs text-slate-700 border border-slate-200">{shareLinks[r.id].url}</code>
+                        <CopyButton text={shareLinks[r.id].url} label="Copy link" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
               {openId === r.id && <pre className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word border-t border-slate-100 bg-slate-50 p-4 font-mono text-[12.5px] leading-relaxed text-slate-800 scrollbar-thin">{r.content}</pre>}
             </li>
           ))}

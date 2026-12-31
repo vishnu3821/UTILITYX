@@ -63,6 +63,9 @@ export async function GET() {
     const usageSeries = (await db
       .prepare("SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS count FROM history WHERE created_at >= ? GROUP BY day ORDER BY day")
       .all(since14 + 'T00:00:00.000Z')) as { day: string; count: number }[];
+    const failedUsageSeries = (await db
+      .prepare("SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS count FROM history WHERE created_at >= ? AND status = 'failed' GROUP BY day ORDER BY day")
+      .all(since14 + 'T00:00:00.000Z')) as { day: string; count: number }[];
     const topTools = (await db
       .prepare('SELECT id, name, category_id, uses FROM tools ORDER BY uses DESC, name ASC LIMIT 10')
       .all()) as { id: string; name: string; category_id: string; uses: number }[];
@@ -77,11 +80,16 @@ export async function GET() {
     const days: string[] = [];
     for (let i = 13; i >= 0; i--) days.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
     const fill = (series: { day: string; count: number }[]) => days.map((day) => ({ day, count: series.find((s) => s.day === day)?.count || 0 }));
+    const failureRates = days.map((day) => {
+      const total = usageSeries.find((s) => s.day === day)?.count || 0;
+      const failed = failedUsageSeries.find((s) => s.day === day)?.count || 0;
+      return { day, count: total > 0 ? Math.round((failed / total) * 100) : 0, total, failed };
+    });
 
     return ok({
       stats,
-      charts: { signups: fill(signupSeries), jobs: fill(jobSeries), runs: fill(usageSeries) },
-      topTools,
+      charts: { signups: fill(signupSeries), jobs: fill(jobSeries), runs: fill(usageSeries), failureRates },
+      topTools: topTools.map((t) => ({ ...t, categoryName: CATEGORY_MAP[t.category_id]?.name || t.category_id })),
       categoryUsage: categoryUsage.map((c) => ({ ...c, name: CATEGORY_MAP[c.category]?.name || c.category })),
       recentUsers: recentUsers.map((u) => ({
         id: u.id, email: u.email, name: u.name, role: u.role, emailVerified: !!u.email_verified, status: u.status, createdAt: u.created_at,

@@ -5,38 +5,60 @@ import { MEDIA_OPS } from './media';
 import { OFFICE_OPS } from './office';
 import { buildOutline, splitSentences, type Slide } from '@/lib/tools/writing';
 
-async function generateSlidesWithAI(topic: string, audience: string, slideCount: number, keyPoints: string): Promise<{ title: string; slides: Slide[] } | null> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return null;
-  const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-  const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini');
+interface AISlide extends Slide {
+  imageQuery?: string;
+}
+
+interface AIDeckResult {
+  title: string;
+  slides: AISlide[];
+  needsClarification?: boolean;
+  clarificationQuestion?: string;
+}
+
+async function generateSlidesWithGoogleSearch(
+  apiKey: string,
+  model: string,
+  topic: string,
+  audience: string,
+  slideCount: number,
+  keyPoints: string,
+  clarification?: string
+): Promise<AIDeckResult | null> {
   try {
-    const res = await fetch(`${base}/chat/completions`, {
+    const prompt = [
+      `Search the web for accurate, up-to-date facts about "${topic}" and create a ${slideCount}-slide presentation for ${audience || 'a general audience'}.`,
+      keyPoints ? `Required key points:\n${keyPoints}` : '',
+      clarification ? `User clarification: ${clarification}` : '',
+      'Return valid JSON only (no markdown fences): {"title":"...","needsClarification":false,"clarificationQuestion":"","slides":[{"title":"...","bullets":["...","...","..."],"imageQuery":"2-4 concrete visual keywords","notes":"..."}]}.',
+      'If the topic is too vague/ambiguous to research accurately without more context (and no key points/clarification were given), set "needsClarification":true and write a short "clarificationQuestion". Otherwise set "needsClarification":false and write 3-5 accurate, factual bullets per slide.',
+    ].filter(Boolean).join('\n');
+
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       signal: AbortSignal.timeout(25000),
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        model,
-        temperature: 0.4,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content:
-              'You create clear, accurate presentation decks. Return valid JSON only: {"title":"...","slides":[{"title":"...","bullets":["...","...","..."],"notes":"..."}]}. Every slide must have 3-5 concise, informative, topic-specific bullets with real facts and explanations (never generic placeholders).',
-          },
-          {
-            role: 'user',
-            content: `Create a ${slideCount}-slide presentation on "${topic}" for ${audience || 'a general audience'}.${keyPoints ? `\nInclude these key points:\n${keyPoints}` : ''}`,
-          },
-        ],
+        tools: [{ google_search: {} }],
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.3 },
       }),
     });
     if (!res.ok) return null;
-    const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const raw = json.choices?.[0]?.message?.content;
+    const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    const raw = (json.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/```$/, '')
+      .trim();
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { title?: string; slides?: Slide[] };
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start === -1 || end <= start) return null;
+    const parsed = JSON.parse(raw.slice(start, end + 1)) as { title?: string; needsClarification?: boolean; clarificationQuestion?: string; slides?: AISlide[] };
+    if (parsed.needsClarification && parsed.clarificationQuestion && !clarification) {
+      return { title: topic, slides: [], needsClarification: true, clarificationQuestion: String(parsed.clarificationQuestion) };
+    }
     if (!Array.isArray(parsed.slides) || parsed.slides.length < 2) return null;
     return {
       title: String(parsed.title || topic),
@@ -44,11 +66,77 @@ async function generateSlidesWithAI(topic: string, audience: string, slideCount:
         title: String(s.title || topic),
         bullets: Array.isArray(s.bullets) ? s.bullets.map(String).filter(Boolean).slice(0, 6) : [],
         notes: s.notes ? String(s.notes) : undefined,
+        imageQuery: s.imageQuery ? String(s.imageQuery) : undefined,
       })),
     };
   } catch {
     return null;
   }
+}
+
+async function generateSlidesWithAI(topic: string, audience: string, slideCount: number, keyPoints: string, clarification?: string, webContext?: string): Promise<AIDeckResult | null> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return null;
+  const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
+  const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini');
+
+  if (base.includes('generativelanguage.googleapis.com')) {
+    const grounded = await generateSlidesWithGoogleSearch(apiKey, model, topic, audience, slideCount, keyPoints, clarification);
+    if (grounded) return grounded;
+  }
+
+  const payload = JSON.stringify({
+    model,
+    temperature: 0.35,
+    response_format: { type: 'json_object' },
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You create accurate, well-researched presentation decks. Return valid JSON only: {"title":"...","needsClarification":false,"clarificationQuestion":"","slides":[{"title":"...","bullets":["...","...","..."],"imageQuery":"2-4 concrete visual keywords for this slide","notes":"..."}]}. If the topic is too vague, ambiguous, or an unclear acronym without enough context to give accurate facts (and no key points/clarification were provided), set "needsClarification":true and write a short, helpful "clarificationQuestion" asking the user what specific focus, subject, or angle they want. Otherwise set "needsClarification":false and write 3-5 accurate, factual, topic-specific bullets per slide (never generic placeholders) plus a distinct, concrete 2-4 word "imageQuery" for each slide.',
+      },
+      {
+        role: 'user',
+        content: `Create a ${slideCount}-slide presentation on "${topic}" for ${audience || 'a general audience'}.${keyPoints ? `\nInclude these key points:\n${keyPoints}` : ''}${clarification ? `\nUser clarification: ${clarification}` : ''}${webContext ? `\n\nReference facts from web search:\n${webContext}` : ''}`,
+      },
+    ],
+  });
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(25000),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: payload,
+      });
+      if (res.status === 503 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      if (!res.ok) return null;
+      const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      const raw = (json.choices?.[0]?.message?.content || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { title?: string; needsClarification?: boolean; clarificationQuestion?: string; slides?: AISlide[] };
+      if (parsed.needsClarification && parsed.clarificationQuestion && !clarification) {
+        return { title: topic, slides: [], needsClarification: true, clarificationQuestion: String(parsed.clarificationQuestion) };
+      }
+      if (!Array.isArray(parsed.slides) || parsed.slides.length < 2) return null;
+      return {
+        title: String(parsed.title || topic),
+        slides: parsed.slides.slice(0, slideCount).map((s) => ({
+          title: String(s.title || topic),
+          bullets: Array.isArray(s.bullets) ? s.bullets.map(String).filter(Boolean).slice(0, 6) : [],
+          notes: s.notes ? String(s.notes) : undefined,
+          imageQuery: s.imageQuery ? String(s.imageQuery) : undefined,
+        })),
+      };
+    } catch {
+      if (attempt === 1) return null;
+    }
+  }
+  return null;
 }
 
 const QUESTION_WORDS = new Set(['will', 'how', 'why', 'what', 'when', 'where', 'who', 'which', 'does', 'do', 'did', 'can', 'could', 'should', 'would', 'is', 'are', 'the', 'a', 'an', 'in', 'on', 'of', 'for', 'to', 'and', 'or']);
@@ -141,6 +229,35 @@ function pickRelevantSentences(slideTitle: string, topic: string, pool: string[]
   return picked;
 }
 
+async function searchWikiImageUrls(query: string, limit = 6): Promise<string[]> {
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${limit}&prop=pageimages&piprop=thumbnail&pithumbsize=640&format=json`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { query?: { pages?: Record<string, { thumbnail?: { source?: string } }> } };
+    const urls = Object.values(json.query?.pages || {})
+      .map((p) => p.thumbnail?.source || '')
+      .filter((u) => /\.(jpe?g|png)(\?|$)/i.test(u) && !/\.svg\.png(\?|$)/i.test(u) && !/logo|icon|flag/i.test(u));
+    return Array.from(new Set(urls));
+  } catch {
+    return [];
+  }
+}
+
+async function fetchImageAsDataUri(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    if (!res.ok) return null;
+    const mime = res.headers.get('content-type') || 'image/jpeg';
+    if (!/^image\/(jpeg|jpg|png|gif)/i.test(mime)) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > 2 * 1024 * 1024) return null;
+    return `data:${mime.split(';')[0]};base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
 /** Build a real PowerPoint file from AI or topic-grounded slide content. */
 const presentation: Processor = async (_files, options) => {
   const PptxGenJS = (await import('pptxgenjs')).default;
@@ -150,13 +267,60 @@ const presentation: Processor = async (_files, options) => {
   const slideCount = Math.min(20, Math.max(3, Math.round(Number(options.slideCount) || 8)));
   const keyPoints = (options.keyPoints || '').trim();
 
-  let deck = await generateSlidesWithAI(topic, audience, slideCount, keyPoints);
-  let usedSource = deck ? 'AI model' : 'topic outline';
+  interface RichSlide extends Slide {
+    imageUrl?: string;
+    imageQuery?: string;
+    align?: 'left' | 'center';
+    fontSize?: 'sm' | 'md' | 'lg';
+    bold?: boolean;
+  }
+  const clarification = (options.clarification || '').trim();
+  let deck: { title: string; slides: RichSlide[] } | null = null;
+  let usedSource = 'topic outline';
+
+  if (options.customSlides) {
+    try {
+      const parsed = JSON.parse(options.customSlides) as { title?: string; slides?: RichSlide[] };
+      if (Array.isArray(parsed.slides) && parsed.slides.length >= 1) {
+        deck = {
+          title: String(parsed.title || topic),
+          slides: parsed.slides.slice(0, 20).map((s) => ({
+            title: String(s.title || topic),
+            bullets: Array.isArray(s.bullets) ? s.bullets.map(String).filter(Boolean).slice(0, 8) : [],
+            notes: s.notes ? String(s.notes) : undefined,
+            imageUrl: typeof s.imageUrl === 'string' ? s.imageUrl : undefined,
+            align: s.align === 'center' ? 'center' : 'left',
+            fontSize: s.fontSize === 'sm' || s.fontSize === 'lg' ? s.fontSize : 'md',
+            bold: !!s.bold,
+          })),
+        };
+        usedSource = 'edited slides';
+      }
+    } catch {
+      /* fall back to normal generation */
+    }
+  }
+
+  if (!deck) {
+    const webFacts = await searchWikiSentences(clarification ? `${topic} ${clarification}` : topic, 3);
+    const webContext = webFacts.slice(0, 10).join('\n');
+    const aiDeck = await generateSlidesWithAI(topic, audience, slideCount, keyPoints, clarification, webContext);
+    if (aiDeck?.needsClarification) {
+      throw new ApiError(aiDeck.clarificationQuestion || 'Please clarify what specific subtopics or angle you want covered.', 400, 'needs_clarification');
+    }
+    if (aiDeck) {
+      deck = { title: aiDeck.title, slides: aiDeck.slides };
+      usedSource = 'AI + web search';
+    }
+  }
 
   if (!deck) {
     deck = buildOutline(options);
     const middleTitles = deck.slides.slice(1, -2).map((s) => s.title);
     const facts = await fetchTopicFacts(topic, middleTitles);
+    if (facts.length === 0 && !keyPoints && !clarification && extractKeywords(topic).length < 2) {
+      throw new ApiError(`"${topic}" is a bit too brief to gather accurate facts. Please add a few details or key points about what you want covered.`, 400, 'needs_clarification');
+    }
     if (facts.length > 0) {
       usedSource = 'Wikipedia knowledge base';
       const used = new Set<string>();
@@ -177,34 +341,101 @@ const presentation: Processor = async (_files, options) => {
     }
   }
 
+const PPTX_THEMES: Record<string, { accent: string; titleBg: string; slideBg: string; heading: string; body: string; muted: string }> = {
+  'corporate-blue': { accent: '2563EB', titleBg: 'F7FAFF', slideBg: 'FFFFFF', heading: '172554', body: '334155', muted: '64748B' },
+  'dark-tech': { accent: '38BDF8', titleBg: '0F172A', slideBg: '0F172A', heading: 'F8FAFC', body: 'CBD5E1', muted: '94A3B8' },
+  'minimal-light': { accent: '18181B', titleBg: 'FAFAFA', slideBg: 'FFFFFF', heading: '18181B', body: '3F3F46', muted: '71717A' },
+  emerald: { accent: '059669', titleBg: 'ECFDF5', slideBg: 'FFFFFF', heading: '064E3B', body: '334155', muted: '64748B' },
+};
+
   const { title, slides } = deck;
+  const includeImages = options.includeImages !== 'false';
+  const slideImages: (string | undefined)[] = Array(slides.length).fill(undefined);
+  const slideImageData: (string | null)[] = Array(slides.length).fill(null);
+
+  if (includeImages && slides.length > 1) {
+    const isCustom = Boolean(options.customSlides);
+    const targetIndices = slides.map((_, idx) => idx).filter((idx) => idx > 0 && idx < slides.length - 1);
+    const urlForSlide = new Map<number, string>();
+
+    if (isCustom) {
+      targetIndices.forEach((sIdx) => {
+        const u = slides[sIdx]?.imageUrl;
+        if (u) urlForSlide.set(sIdx, u);
+      });
+    } else {
+      // Search per-slide so each slide gets a distinct, relevant photo matching its content.
+      const usedUrls = new Set<string>();
+      const perSlideQueries = await Promise.all(
+        targetIndices.map(async (sIdx) => {
+          const s = slides[sIdx];
+          const q = s.imageQuery || `${topic} ${s.title}`;
+          let urls = await searchWikiImageUrls(q, 5);
+          if (urls.length === 0) urls = await searchWikiImageUrls(s.title, 4);
+          return { sIdx, urls };
+        })
+      );
+      const topicFallback = await searchWikiImageUrls(topic, 10);
+      for (const { sIdx, urls } of perSlideQueries) {
+        const pick = urls.find((u) => !usedUrls.has(u)) || topicFallback.find((u) => !usedUrls.has(u));
+        if (pick) {
+          usedUrls.add(pick);
+          urlForSlide.set(sIdx, pick);
+        }
+      }
+    }
+
+    if (urlForSlide.size > 0) {
+      const uniqueUrls = Array.from(new Set(urlForSlide.values()));
+      const dataMap = new Map<string, string | null>();
+      await Promise.all(uniqueUrls.map(async (u) => { dataMap.set(u, await fetchImageAsDataUri(u)); }));
+      for (const [sIdx, u] of urlForSlide.entries()) {
+        const d = dataMap.get(u) || null;
+        if (d) {
+          slideImages[sIdx] = u;
+          slideImageData[sIdx] = d;
+        }
+      }
+    }
+  }
+
+  const themeId = options.theme && PPTX_THEMES[options.theme] ? options.theme : 'corporate-blue';
+  const th = PPTX_THEMES[themeId];
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_16x9';
   pptx.author = 'UTILITYX';
   pptx.title = title;
-  const blue = '2563EB';
-  const dark = '172554';
-  const slate = '64748B';
 
   // Title slide
   const first = pptx.addSlide();
-  first.background = { color: 'F7FAFF' };
-  first.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.35, h: 5.63, fill: { color: blue } });
-  first.addText(title, { x: 0.8, y: 1.5, w: 8.6, h: 1.4, fontSize: 38, bold: true, color: dark, fontFace: 'Arial' });
-  first.addText(slides[0].bullets.join('  ·  '), { x: 0.8, y: 3.0, w: 8.6, h: 1.2, fontSize: 16, color: slate, fontFace: 'Arial' });
+  first.background = { color: th.titleBg };
+  first.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.35, h: 5.63, fill: { color: th.accent } });
+  first.addText(title, { x: 0.8, y: 1.5, w: 8.6, h: 1.4, fontSize: 38, bold: true, color: th.heading, fontFace: 'Arial' });
+  first.addText(slides[0].bullets.join('  ·  '), { x: 0.8, y: 3.0, w: 8.6, h: 1.2, fontSize: 16, color: th.muted, fontFace: 'Arial' });
 
   for (let i = 1; i < slides.length; i++) {
     const s = slides[i];
+    const imgData = slideImageData[i];
     const slide = pptx.addSlide();
-    slide.background = { color: 'FFFFFF' };
-    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 0.16, fill: { color: blue } });
-    slide.addText(s.title, { x: 0.6, y: 0.45, w: 8.8, h: 0.8, fontSize: 26, bold: true, color: dark, fontFace: 'Arial' });
+    slide.background = { color: th.slideBg };
+    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 0.16, fill: { color: th.accent } });
+    const align = s.align === 'center' ? 'center' : 'left';
+    const fontSize = s.fontSize === 'sm' ? 13 : s.fontSize === 'lg' ? 18 : 15;
+    slide.addText(s.title, { x: 0.6, y: 0.45, w: 8.8, h: 0.8, fontSize: 26, bold: true, color: th.heading, fontFace: 'Arial', align });
+    const runs = s.bullets.flatMap((b) => {
+      const clean = b.replace(/^\*\*(.+)\*\*$/, '$1');
+      const isBold = Boolean(s.bold) || /^\*\*.+\*\*$/.test(b.trim());
+      return [{ text: clean, options: { bullet: true, breakLine: true, paraSpaceAfter: 8, bold: isBold } }];
+    });
     slide.addText(
-      s.bullets.map((b) => ({ text: b, options: { bullet: true, breakLine: true, paraSpaceAfter: 8 } })),
-      { x: 0.8, y: 1.45, w: 8.4, h: 3.6, fontSize: 15, color: '334155', fontFace: 'Arial', valign: 'top' }
+      runs,
+      { x: 0.8, y: 1.45, w: imgData ? 5.0 : 8.4, h: 3.6, fontSize, color: th.body, fontFace: 'Arial', valign: 'top', align }
     );
+    if (imgData) {
+      slide.addImage({ data: imgData, x: 6.1, y: 1.45, w: 3.3, h: 3.15, sizing: { type: 'cover', w: 3.3, h: 3.15 } });
+    }
     if (s.notes) slide.addNotes(s.notes);
-    slide.addText(`UTILITYX · ${i + 1} / ${slides.length}`, { x: 7.2, y: 5.15, w: 2.3, h: 0.3, fontSize: 10, color: slate, align: 'right', fontFace: 'Arial' });
+    slide.addText(`UTILITYX · ${i + 1} / ${slides.length}`, { x: 7.2, y: 5.15, w: 2.3, h: 0.3, fontSize: 10, color: th.muted, align: 'right', fontFace: 'Arial' });
   }
 
   const data = (await pptx.write({ outputType: 'nodebuffer' })) as Buffer;
@@ -213,7 +444,12 @@ const presentation: Processor = async (_files, options) => {
     buffer,
     filename: `${topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'presentation'}.pptx`,
     mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    meta: { slides: slides.length, source: usedSource },
+    meta: {
+      slides: slides.length,
+      source: usedSource,
+      theme: themeId,
+      previewSlides: slides.map((s, idx) => ({ ...s, imageUrl: slideImages[idx] })),
+    },
     note: `${slides.length} slides created (${usedSource}). Open the file in PowerPoint, Google Slides, or Keynote.`,
   };
 };
