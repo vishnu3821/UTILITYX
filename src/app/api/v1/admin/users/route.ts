@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
-import { getDb } from '@/lib/server/db';
-import { requireUser, ok, fail, parsePagination } from '@/lib/server/api';
+import { z } from 'zod';
+import { getDb, newId, nowIso, audit } from '@/lib/server/db';
+import { hashPassword, passwordProblem, notify } from '@/lib/server/auth';
+import { requireUser, ok, fail, parsePagination, ApiError, assertSameOrigin } from '@/lib/server/api';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +46,37 @@ export async function GET(req: NextRequest) {
       })),
       total, page, limit,
     });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const createSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
+  email: z.string().trim().toLowerCase().email('Enter a valid email address').max(200),
+  password: z.string().min(1, 'Password is required').max(200),
+  role: z.enum(['user', 'admin']).optional(),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    assertSameOrigin(req);
+    const admin = await requireUser({ admin: true });
+    const body = createSchema.parse(await req.json());
+    const problem = passwordProblem(body.password);
+    if (problem) throw new ApiError(problem, 422, 'weak_password');
+    const db = await getDb();
+    const existing = await db.prepare('SELECT id FROM users WHERE email = ?').get(body.email);
+    if (existing) throw new ApiError('An account with this email already exists.', 409, 'email_taken');
+    const id = newId('usr');
+    const now = nowIso();
+    const role = body.role || 'user';
+    await db
+      .prepare('INSERT INTO users(id, email, name, password_hash, role, email_verified, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)')
+      .run(id, body.email, body.name, hashPassword(body.password), role, 'active', now, now);
+    await notify(id, 'Welcome to UTILITYX!', 'Your account was created by an administrator.');
+    await audit({ actorId: admin.id, actorEmail: admin.email, action: 'admin.user_created', target: body.email, meta: { role } });
+    return ok({ user: { id, email: body.email, name: body.name, role } }, 201);
   } catch (e) {
     return fail(e);
   }

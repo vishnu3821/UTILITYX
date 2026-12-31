@@ -72,7 +72,7 @@ export function HistoryClient() {
           <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-ink"><Icon name="History" size={22} className="text-brand" /> Processing history</h1>
           <p className="mt-1 text-sm text-muted">{total} record{total === 1 ? '' : 's'} of tools you ran, newest first.</p>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm !text-rose-600" onClick={clearAll} disabled={busy || total === 0}><Icon name="Trash2" size={14} /> Clear all history</button>
+        <button type="button" className="btn btn-secondary btn-sm text-rose-600!" onClick={clearAll} disabled={busy || total === 0}><Icon name="Trash2" size={14} /> Clear all history</button>
       </div>
       {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
       <div className="card overflow-hidden p-0">
@@ -87,7 +87,7 @@ export function HistoryClient() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full min-w-180 text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Tool</th>
@@ -102,7 +102,7 @@ export function HistoryClient() {
                 {rows.map((r) => (
                   <tr key={r.id} className="border-t border-slate-100 odd:bg-white even:bg-slate-50/40">
                     <td className="px-4 py-3 font-semibold text-ink"><Link href={`/tools/${r.toolId}`} className="hover:text-brand">{r.toolName}</Link></td>
-                    <td className="max-w-[280px] px-4 py-3 text-slate-600 [overflow-wrap:anywhere]">{r.summary || '—'}</td>
+                    <td className="max-w-70 px-4 py-3 text-slate-600 wrap-anywhere">{r.summary || '—'}</td>
                     <td className="px-4 py-3"><span className={`chip ${r.status === 'success' ? 'badge-success' : 'badge-danger'}`}>{r.status === 'success' ? 'Success' : 'Failed'}</span></td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{r.durationMs ? formatDuration(r.durationMs) : '—'}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{when(r.createdAt)}</td>
@@ -199,7 +199,7 @@ export function SavedResultsClient() {
                   <div className="min-w-0">
                     {editing?.id === r.id ? (
                       <div className="flex flex-wrap items-center gap-2">
-                        <input className="input !w-56 !py-1.5 text-sm" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Result title" />
+                        <input className="input w-56! py-1.5! text-sm" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Result title" />
                         <button type="button" className="btn btn-primary btn-sm" onClick={rename}>Save</button>
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>Cancel</button>
                       </div>
@@ -211,13 +211,13 @@ export function SavedResultsClient() {
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpenId(openId === r.id ? null : r.id)}><Icon name={openId === r.id ? 'EyeOff' : 'Eye'} size={14} /> {openId === r.id ? 'Hide' : 'View'}</button>
-                  <CopyButton text={r.content} label="" className="btn btn-secondary btn-sm !px-2.5" />
-                  <button type="button" className="btn btn-secondary btn-sm !px-2.5" onClick={() => downloadBlob(`${r.title.replace(/[^a-z0-9-_ ]/gi, '').replace(/\s+/g, '-').toLowerCase() || 'saved-result'}.txt`, new Blob([r.content], { type: 'text/plain;charset=utf-8' }))} aria-label="Download result"><Icon name="Download" size={14} /></button>
-                  <button type="button" className="btn btn-secondary btn-sm !px-2.5" onClick={() => setEditing({ id: r.id, title: r.title })} aria-label="Rename result"><Icon name="PenLine" size={14} /></button>
-                  <button type="button" className="btn btn-secondary btn-sm !px-2.5 !text-rose-600" onClick={() => remove(r.id)} aria-label="Delete result"><Icon name="Trash2" size={14} /></button>
+                  <CopyButton text={r.content} label="" className="btn btn-secondary btn-sm px-2.5!" />
+                  <button type="button" className="btn btn-secondary btn-sm px-2.5!" onClick={() => downloadBlob(`${r.title.replace(/[^a-z0-9-_ ]/gi, '').replace(/\s+/g, '-').toLowerCase() || 'saved-result'}.txt`, new Blob([r.content], { type: 'text/plain;charset=utf-8' }))} aria-label="Download result"><Icon name="Download" size={14} /></button>
+                  <button type="button" className="btn btn-secondary btn-sm px-2.5!" onClick={() => setEditing({ id: r.id, title: r.title })} aria-label="Rename result"><Icon name="PenLine" size={14} /></button>
+                  <button type="button" className="btn btn-secondary btn-sm px-2.5! text-rose-600!" onClick={() => remove(r.id)} aria-label="Delete result"><Icon name="Trash2" size={14} /></button>
                 </div>
               </div>
-              {openId === r.id && <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words border-t border-slate-100 bg-slate-50 p-4 font-mono text-[12.5px] leading-relaxed text-slate-800 scrollbar-thin">{r.content}</pre>}
+              {openId === r.id && <pre className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word border-t border-slate-100 bg-slate-50 p-4 font-mono text-[12.5px] leading-relaxed text-slate-800 scrollbar-thin">{r.content}</pre>}
             </li>
           ))}
         </ul>
@@ -228,9 +228,10 @@ export function SavedResultsClient() {
 
 /* ============================ Settings ============================ */
 
-export function SettingsClient({ user }: { user: AuthUser }) {
+export function SettingsClient({ user, signInMethods = { google: false, password: true } }: { user: AuthUser; signInMethods?: { google: boolean; password: boolean } }) {
   const router = useRouter();
   const [name, setName] = useState(user.name);
+  const [hasPw, setHasPw] = useState(signInMethods.password);
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
@@ -267,7 +268,8 @@ export function SettingsClient({ user }: { user: AuthUser }) {
       const res = await fetch('/api/v1/users/me/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword: pw.current, newPassword: pw.next }) });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) throw new Error(json?.error || 'Could not change the password.');
-      setPwMsg({ type: 'success', text: 'Password changed. Other devices were signed out.' });
+      setPwMsg({ type: 'success', text: hasPw ? 'Password changed. Other devices were signed out.' : 'Password set! You can now sign in with email and password too.' });
+      setHasPw(true);
       setPw({ current: '', next: '', confirm: '' });
     } catch (err) {
       setPwMsg({ type: 'error', text: (err as Error).message });
@@ -335,13 +337,46 @@ export function SettingsClient({ user }: { user: AuthUser }) {
       </section>
 
       <section className="card p-5 sm:p-6">
-        <h2 className="text-base font-bold text-ink">Change password</h2>
-        <form onSubmit={changePassword} className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div><label className="label" htmlFor="pw-cur">Current password</label><input id="pw-cur" type="password" className="input" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" required /></div>
+        <h2 className="text-base font-bold text-ink">Connected sign-in methods</h2>
+        <p className="mt-1 text-sm text-muted">Ways you can sign in to {user.email}.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-white text-brand shadow-sm"><Icon name="KeyRound" size={16} /></span>
+              <div>
+                <p className="text-sm font-bold text-ink">Email &amp; password</p>
+                <p className="text-xs text-muted">{hasPw ? 'Password sign-in is enabled.' : 'No password set yet (Google-only account).'}</p>
+              </div>
+            </div>
+            <span className={`chip ${hasPw ? 'badge-success' : 'badge-beta'}`}>{hasPw ? 'Active' : 'Not set'}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-white text-brand shadow-sm"><Icon name="Globe" size={16} /></span>
+              <div>
+                <p className="text-sm font-bold text-ink">Google account</p>
+                <p className="text-xs text-muted">{signInMethods.google ? 'Connected via Google OAuth.' : 'Sign in with Google using the same email.'}</p>
+              </div>
+            </div>
+            {signInMethods.google ? (
+              <span className="chip badge-success">Connected</span>
+            ) : (
+              <a href="/api/v1/auth/google?next=/dashboard/settings" className="btn btn-secondary btn-sm">Connect</a>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="card p-5 sm:p-6">
+        <h2 className="text-base font-bold text-ink">{hasPw ? 'Change password' : 'Set a password'}</h2>
+        <form onSubmit={changePassword} className={`mt-4 grid gap-4 ${hasPw ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          {hasPw && (
+            <div><label className="label" htmlFor="pw-cur">Current password</label><input id="pw-cur" type="password" className="input" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" required /></div>
+          )}
           <div><label className="label" htmlFor="pw-new">New password</label><input id="pw-new" type="password" className="input" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" required /></div>
           <div><label className="label" htmlFor="pw-conf">Confirm new password</label><input id="pw-conf" type="password" className="input" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} autoComplete="new-password" required /></div>
-          <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
-            <button type="submit" className="btn btn-primary" disabled={pwBusy}>{pwBusy ? <Spinner /> : <Icon name="KeyRound" size={15} />} Update password</button>
+          <div className="sm:col-span-full flex flex-wrap items-center gap-3">
+            <button type="submit" className="btn btn-primary" disabled={pwBusy}>{pwBusy ? <Spinner /> : <Icon name="KeyRound" size={15} />} {hasPw ? 'Update password' : 'Set password'}</button>
             <span className="text-xs text-muted">Use at least 8 characters with letters and numbers.</span>
           </div>
         </form>

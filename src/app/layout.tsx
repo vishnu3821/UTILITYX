@@ -36,10 +36,11 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [user, maintenanceFlag, siteName] = await Promise.all([
+  const [user, maintenanceFlag, siteName, announcement] = await Promise.all([
     getCurrentUser(),
     getSetting('maintenance_mode', 'false'),
     getSetting('site_name', 'UTILITYX'),
+    getSetting('announcement_text', ''),
   ]);
   const maintenanceMode = maintenanceFlag === 'true';
   const searchIndex = TOOLS.map((t) => ({ slug: t.slug, name: t.name, category: t.category, description: t.description, icon: t.icon }));
@@ -49,6 +50,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-100 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">
           Skip to main content
         </a>
+        {announcement && !maintenanceMode && (
+          <div className="bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white">
+            {announcement}
+          </div>
+        )}
         <Navbar user={user} tools={searchIndex} />
         <main id="main" className="flex-1">
           <MaintenanceGate enabled={maintenanceMode} isAdmin={user?.role === 'admin'} siteName={siteName}>

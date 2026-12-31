@@ -23,7 +23,7 @@ async function generateSlidesWithAI(topic: string, audience: string, slideCount:
           {
             role: 'system',
             content:
-              'You create clear, accurate presentation decks. Return valid JSON only: {"title":"...","slides":[{"title":"...","bullets":["...","...","..."],"notes":"..."}]}. Every slide must have 3-5 concise, informative, topic-specific bullets (no generic placeholders).',
+              'You create clear, accurate presentation decks. Return valid JSON only: {"title":"...","slides":[{"title":"...","bullets":["...","...","..."],"notes":"..."}]}. Every slide must have 3-5 concise, informative, topic-specific bullets with real facts and explanations (never generic placeholders).',
           },
           {
             role: 'user',
@@ -51,31 +51,94 @@ async function generateSlidesWithAI(topic: string, audience: string, slideCount:
   }
 }
 
-async function fetchTopicFacts(query: string): Promise<string[]> {
+const QUESTION_WORDS = new Set(['will', 'how', 'why', 'what', 'when', 'where', 'who', 'which', 'does', 'do', 'did', 'can', 'could', 'should', 'would', 'is', 'are', 'the', 'a', 'an', 'in', 'on', 'of', 'for', 'to', 'and', 'or']);
+
+function extractKeywords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !QUESTION_WORDS.has(w));
+}
+
+async function searchWikiSentences(query: string, limit = 3): Promise<string[]> {
   try {
-    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=3&format=json`;
-    const sRes = await fetch(searchUrl, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=${limit}&format=json`;
+    const sRes = await fetch(searchUrl, { signal: AbortSignal.timeout(4500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
     if (!sRes.ok) return [];
     const sJson = (await sRes.json()) as { query?: { search?: { title: string }[] } };
-    const titles = (sJson.query?.search || []).map((r) => r.title).slice(0, 3);
+    const titles = (sJson.query?.search || []).map((r) => r.title).slice(0, limit);
     if (!titles.length) return [];
 
-    const extractUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&titles=${encodeURIComponent(titles.join('|'))}&format=json`;
-    const eRes = await fetch(extractUrl, { signal: AbortSignal.timeout(4000), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    const extractUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exchars=12000&titles=${encodeURIComponent(titles.join('|'))}&format=json`;
+    const eRes = await fetch(extractUrl, { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'UTILITYX/1.0' } });
     if (!eRes.ok) return [];
     const eJson = (await eRes.json()) as { query?: { pages?: Record<string, { extract?: string }> } };
     const pages = Object.values(eJson.query?.pages || {});
     const sentences: string[] = [];
     for (const p of pages) {
       if (!p.extract) continue;
-      for (const s of splitSentences(p.extract)) {
-        if (s.length >= 30 && s.length <= 220) sentences.push(s);
+      // Strip Wikipedia section headings like "== History =="
+      const cleaned = p.extract.replace(/==+[^=]+==+/g, ' ');
+      for (const s of splitSentences(cleaned)) {
+        if (s.length >= 40 && s.length <= 220 && !/^(See also|References|External links|Further reading)/i.test(s)) {
+          sentences.push(s);
+        }
       }
     }
     return sentences;
   } catch {
     return [];
   }
+}
+
+async function fetchTopicFacts(topic: string, slideTitles: string[]): Promise<string[]> {
+  const keywords = extractKeywords(topic);
+  const queries = [topic];
+  if (keywords.length >= 2) queries.push(keywords.join(' '));
+  if (keywords.length >= 3) queries.push(keywords.slice(0, 2).join(' '));
+
+  const pool: string[] = [];
+  const seen = new Set<string>();
+  const addAll = (items: string[]) => {
+    for (const s of items) {
+      const k = s.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        pool.push(s);
+      }
+    }
+  };
+
+  for (const q of queries) {
+    addAll(await searchWikiSentences(q, 3));
+    if (pool.length >= 24) break;
+  }
+
+  // Also fetch targeted sentences for up to 3 custom slide headings when available.
+  const customQueries = slideTitles.slice(0, 3).map((t) => `${keywords.slice(0, 2).join(' ')} ${extractKeywords(t).slice(0, 2).join(' ')}`.trim()).filter(Boolean);
+  if (customQueries.length) {
+    const extra = await Promise.all(customQueries.map((q) => searchWikiSentences(q, 2)));
+    for (const list of extra) addAll(list);
+  }
+
+  return pool;
+}
+
+function pickRelevantSentences(slideTitle: string, topic: string, pool: string[], used: Set<string>, count = 3): string[] {
+  const targetWords = new Set([...extractKeywords(slideTitle), ...extractKeywords(topic)]);
+  const candidates = pool
+    .filter((s) => !used.has(s))
+    .map((s) => {
+      const ws = extractKeywords(s);
+      const overlap = ws.filter((w) => targetWords.has(w)).length;
+      return { s, score: overlap + (s.length >= 60 && s.length <= 180 ? 0.5 : 0) };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const picked = candidates.slice(0, count).map((c) => c.s);
+  for (const p of picked) used.add(p);
+  return picked;
 }
 
 /** Build a real PowerPoint file from AI or topic-grounded slide content. */
@@ -92,19 +155,24 @@ const presentation: Processor = async (_files, options) => {
 
   if (!deck) {
     deck = buildOutline(options);
-    const facts = await fetchTopicFacts(topic);
+    const middleTitles = deck.slides.slice(1, -2).map((s) => s.title);
+    const facts = await fetchTopicFacts(topic, middleTitles);
     if (facts.length > 0) {
-      usedSource = 'Wikipedia summary + topic outline';
-      // Enrich middle slides with real factual sentences when no custom bullets were provided.
-      let factIdx = 0;
+      usedSource = 'Wikipedia knowledge base';
+      const used = new Set<string>();
       for (let i = 1; i < deck.slides.length - 2; i++) {
         const s = deck.slides[i];
-        const chunk = facts.slice(factIdx, factIdx + 3);
-        if (chunk.length > 0) {
-          s.bullets = chunk;
-          s.notes = chunk.join(' ');
-          factIdx = (factIdx + 3) % facts.length;
+        const picked = pickRelevantSentences(s.title, topic, facts, used, 3);
+        if (picked.length > 0) {
+          s.bullets = picked;
+          s.notes = picked.join(' ');
         }
+      }
+      // Also enrich Key Takeaways if it has generic bullets and we still have unused facts.
+      const takeaways = deck.slides[deck.slides.length - 2];
+      if (takeaways && takeaways.title === 'Key Takeaways' && !keyPoints) {
+        const summaryPick = pickRelevantSentences(topic, topic, facts, used, 3);
+        if (summaryPick.length > 0) takeaways.bullets = summaryPick;
       }
     }
   }
@@ -133,7 +201,7 @@ const presentation: Processor = async (_files, options) => {
     slide.addText(s.title, { x: 0.6, y: 0.45, w: 8.8, h: 0.8, fontSize: 26, bold: true, color: dark, fontFace: 'Arial' });
     slide.addText(
       s.bullets.map((b) => ({ text: b, options: { bullet: true, breakLine: true, paraSpaceAfter: 8 } })),
-      { x: 0.8, y: 1.45, w: 8.4, h: 3.6, fontSize: 16, color: '334155', fontFace: 'Arial', valign: 'top' }
+      { x: 0.8, y: 1.45, w: 8.4, h: 3.6, fontSize: 15, color: '334155', fontFace: 'Arial', valign: 'top' }
     );
     if (s.notes) slide.addNotes(s.notes);
     slide.addText(`UTILITYX · ${i + 1} / ${slides.length}`, { x: 7.2, y: 5.15, w: 2.3, h: 0.3, fontSize: 10, color: slate, align: 'right', fontFace: 'Arial' });

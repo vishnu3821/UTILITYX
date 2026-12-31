@@ -333,7 +333,7 @@ export function AdminAudit() {
 /* ============================ Settings ============================ */
 
 interface SettingsData {
-  settings: { site_name: string; tagline: string; signups_enabled: boolean; max_upload_mb: number; file_ttl_hours: number; maintenance_mode: boolean };
+  settings: { site_name: string; tagline: string; signups_enabled: boolean; max_upload_mb: number; file_ttl_hours: number; maintenance_mode: boolean; announcement_text?: string };
   environment: { emailDelivery: boolean; aiChatbot: boolean; appSecretCustom: boolean; nodeEnv: string };
 }
 
@@ -344,11 +344,15 @@ export function AdminSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBody, setAnnBody] = useState('');
+  const [bannerText, setBannerText] = useState('');
+  const [annBusy, setAnnBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     const r = await adminFetch<SettingsData>('/api/v1/admin/settings');
-    if (r.ok && r.data) { setData(r.data); setForm(r.data.settings); setError(''); } else setError(r.error || 'Could not load settings.');
+    if (r.ok && r.data) { setData(r.data); setForm(r.data.settings); setBannerText(r.data.settings.announcement_text || ''); setError(''); } else setError(r.error || 'Could not load settings.');
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -369,6 +373,31 @@ export function AdminSettings() {
     const r = await adminFetch<{ cleaned: number }>('/api/v1/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cleanup_files: true }) });
     setBusy(false);
     if (r.ok && r.data) { setNotice(`Cleanup done: ${r.data.cleaned} expired file${r.data.cleaned === 1 ? '' : 's'} removed from disk.`); void load(); } else setError(r.error || 'Cleanup failed.');
+  };
+
+  const sendAnnouncement = async (mode: 'notify' | 'banner' | 'both' | 'clear_banner') => {
+    setNotice('');
+    setError('');
+    setAnnBusy(true);
+    const r = await adminFetch<{ notified?: number; cleared?: boolean }>('/api/v1/admin/announcements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: annTitle, body: annBody, bannerText, mode }),
+    });
+    setAnnBusy(false);
+    if (r.ok) {
+      if (mode === 'clear_banner') {
+        setBannerText('');
+        setNotice('Site announcement banner cleared.');
+      } else if (mode === 'banner') {
+        setNotice('Site announcement banner updated.');
+      } else {
+        setNotice(`Sent notification to ${r.data?.notified ?? 0} active users${mode === 'both' ? ' and updated top banner' : ''}.`);
+        setAnnTitle('');
+        setAnnBody('');
+      }
+      void load();
+    } else setError(r.error || 'Could not send announcement.');
   };
 
   if (loading && !data) return <div className="card flex items-center justify-center gap-2 p-10 text-sm text-muted"><Spinner /> Loading settings…</div>;
@@ -398,6 +427,38 @@ export function AdminSettings() {
           <button type="button" className="btn btn-secondary" onClick={cleanup} disabled={busy}><Icon name="Trash2" size={15} /> Clean up expired files now</button>
         </div>
       </form>
+
+      <div className="card p-5 sm:p-6">
+        <h2 className="text-base font-bold text-ink">Broadcast announcements</h2>
+        <p className="mt-1 text-sm text-muted">Send an in-app notification to all active users or show a top announcement banner across the site.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Top site banner</p>
+            <div>
+              <label className="label" htmlFor="ann-banner">Banner message</label>
+              <input id="ann-banner" className="input" placeholder="New AI Background Remover is live!" value={bannerText} onChange={(e) => setBannerText(e.target.value)} maxLength={240} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-primary btn-sm" disabled={annBusy || !bannerText.trim()} onClick={() => sendAnnouncement('banner')}>Update banner</button>
+              {form.announcement_text && <button type="button" className="btn btn-secondary btn-sm" disabled={annBusy} onClick={() => sendAnnouncement('clear_banner')}>Clear banner</button>}
+            </div>
+          </div>
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Notify all active users</p>
+            <div>
+              <label className="label" htmlFor="ann-title">Notification title</label>
+              <input id="ann-title" className="input" placeholder="New tools added" value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} maxLength={120} />
+            </div>
+            <div>
+              <label className="label" htmlFor="ann-body">Message (optional)</label>
+              <input id="ann-body" className="input" placeholder="Check out the updated Presentation Maker and PDF tools." value={annBody} onChange={(e) => setAnnBody(e.target.value)} maxLength={500} />
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" disabled={annBusy || !annTitle.trim()} onClick={() => sendAnnouncement('notify')}>
+              <Icon name="Bell" size={14} /> Send notification
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div className="card p-5 sm:p-6">
         <h2 className="text-base font-bold text-ink">Environment check</h2>

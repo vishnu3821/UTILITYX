@@ -70,6 +70,40 @@ export default async function DashboardPage() {
         </div>
       </section>
 
+      <section className="card p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+            <Icon name="Zap" size={17} className="text-brand" /> Quick launch
+          </h2>
+          <Link href="/dashboard/favorites" className="text-xs font-semibold text-brand hover:underline">
+            Manage favorites
+          </Link>
+        </div>
+        {(favorites.length ? favorites.slice(0, 6) : popular.slice(0, 6)).length > 0 && (
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {(favorites.length ? favorites : popular).slice(0, 6).map((t) => {
+              if (!t) return null;
+              return (
+                <Link
+                  key={t.id}
+                  href={`/tools/${t.slug}`}
+                  className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-brand-50/40 px-3.5 py-2.5 transition-all hover:border-brand/40 hover:bg-white hover:shadow-sm"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-brand shadow-sm">
+                    <Icon name={t.icon} size={17} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink">{t.name}</span>
+                    <span className="block truncate text-[11px] text-muted">{favorites.length ? 'Pinned favorite' : 'Popular tool'}</span>
+                  </span>
+                  <Icon name="ArrowRight" size={14} className="shrink-0 text-slate-400" />
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <section className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
         <div className="card p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">

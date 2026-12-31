@@ -20,6 +20,7 @@ export async function GET() {
         max_upload_mb: Number(all.max_upload_mb || 50),
         file_ttl_hours: Number(all.file_ttl_hours || 24),
         maintenance_mode: all.maintenance_mode === 'true',
+        announcement_text: all.announcement_text || '',
       },
       environment: {
         emailDelivery: !!(process.env.SMTP_HOST && process.env.SMTP_PORT),
