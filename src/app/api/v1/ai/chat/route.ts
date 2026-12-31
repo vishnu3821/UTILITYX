@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     }
     const body = schema.parse(await req.json());
     const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-    const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+    const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-2.5-flash' : 'gpt-4o-mini');
     let res: Response;
     try {
       res = await fetch(`${base}/chat/completions`, {
