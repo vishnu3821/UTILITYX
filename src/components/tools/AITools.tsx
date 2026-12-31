@@ -59,6 +59,76 @@ export function Chatbot({ requiresKey }: { requiresKey?: string }) {
     }
   };
 
+function renderInline(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    const token = match[0];
+    if (token.startsWith('**')) {
+      parts.push(<strong key={idx++} className="font-semibold text-ink">{token.slice(2, -2)}</strong>);
+    } else {
+      parts.push(<code key={idx++} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[12px] text-slate-800">{token.slice(1, -1)}</code>);
+    }
+    last = match.index + token.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function FormattedAnswer({ content }: { content: string }) {
+  const blocks = content.split(/(```[\s\S]*?```)/g);
+  return (
+    <div className="space-y-2 break-words">
+      {blocks.map((block, bIdx) => {
+        if (block.startsWith('```') && block.endsWith('```')) {
+          const code = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '');
+          return (
+            <pre key={bIdx} className="overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">
+              <code>{code}</code>
+            </pre>
+          );
+        }
+        const lines = block.split('\n');
+        return (
+          <div key={bIdx} className="space-y-1.5">
+            {lines.map((line, lIdx) => {
+              const trimmed = line.trim();
+              if (!trimmed) return <div key={lIdx} className="h-1" />;
+              const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+              if (hMatch) {
+                return <p key={lIdx} className="pt-1 font-bold text-ink">{renderInline(hMatch[1])}</p>;
+              }
+              const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+              if (ulMatch) {
+                return (
+                  <div key={lIdx} className="flex items-start gap-2 pl-1">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                    <span>{renderInline(ulMatch[1])}</span>
+                  </div>
+                );
+              }
+              const olMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+              if (olMatch) {
+                return (
+                  <div key={lIdx} className="flex items-start gap-2 pl-1">
+                    <span className="shrink-0 font-semibold text-brand">{olMatch[1]}</span>
+                    <span>{renderInline(olMatch[2])}</span>
+                  </div>
+                );
+              }
+              return <p key={lIdx}>{renderInline(line)}</p>;
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
   const suggestions = ['Explain quantum computing in simple words', 'Write a Python function to reverse a string', 'Give me 5 ideas for a weekend project', 'Draft a polite follow-up email to a client'];
 
   return (
@@ -93,7 +163,7 @@ export function Chatbot({ requiresKey }: { requiresKey?: string }) {
               {m.role === 'assistant' && (
                 <button type="button" className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline" onClick={() => navigator.clipboard?.writeText(m.content).catch(() => {})}><Icon name="Copy" size={11} /> Copy</button>
               )}
-              <p className="whitespace-pre-wrap break-words">{m.content}</p>
+              {m.role === 'assistant' ? <FormattedAnswer content={m.content} /> : <p className="whitespace-pre-wrap break-words">{m.content}</p>}
             </div>
           </div>
         ))}

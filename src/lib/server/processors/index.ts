@@ -9,7 +9,7 @@ async function generateSlidesWithAI(topic: string, audience: string, slideCount:
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
   const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-  const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-2.5-flash' : 'gpt-4o-mini');
+  const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini');
   try {
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',

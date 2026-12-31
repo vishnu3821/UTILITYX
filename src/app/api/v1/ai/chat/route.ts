@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     }
     const body = schema.parse(await req.json());
     const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-    const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-2.5-flash' : 'gpt-4o-mini');
+    const model = process.env.OPENAI_MODEL || (base.includes('generativelanguage.googleapis.com') ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini');
     let res: Response;
     try {
       res = await fetch(`${base}/chat/completions`, {
@@ -41,11 +41,15 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           model,
           messages: [
-            { role: 'system', content: 'You are the UTILITYX AI assistant. Be accurate, concise and helpful. If you are unsure, say so.' },
+            {
+              role: 'system',
+              content:
+                'You are the UTILITYX AI assistant. Provide clean, well-structured, medium-to-detailed explanations with clear section headings, practical examples, and key takeaways. Keep the tone clear and easy to follow, and if you are unsure about something, say so.',
+            },
             ...body.messages,
           ],
           temperature: 0.7,
-          max_tokens: 900,
+          max_tokens: 1600,
         }),
         signal: AbortSignal.timeout(45000),
       });
@@ -56,7 +60,8 @@ export async function POST(req: NextRequest) {
       let detail = `HTTP ${res.status}`;
       try {
         const err = await res.json();
-        detail = err?.error?.message || detail;
+        const first = Array.isArray(err) ? err[0] : err;
+        detail = first?.error?.message || first?.message || detail;
       } catch {
         /* ignore */
       }
