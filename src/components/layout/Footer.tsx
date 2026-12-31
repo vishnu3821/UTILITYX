@@ -15,7 +15,7 @@ export default function Footer() {
         <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <Link href="/" className="flex items-center gap-2.5">
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_10px_20px_-8px_rgba(37,99,235,0.7)]">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-linear-to-br from-brand to-brand-dark text-white shadow-[0_10px_20px_-8px_rgba(37,99,235,0.7)]">
                 <Icon name="Layers" size={20} strokeWidth={2.4} />
               </span>
               <span className="text-xl font-extrabold tracking-tight text-ink">UTILITY<span className="text-brand">X</span></span>
@@ -60,12 +60,12 @@ export default function Footer() {
               <li><Link href="/signup" className="text-sm text-muted transition-colors hover:text-brand">Create free account</Link></li>
               <li><Link href="/login" className="text-sm text-muted transition-colors hover:text-brand">Log in</Link></li>
               <li><Link href="/dashboard" className="text-sm text-muted transition-colors hover:text-brand">Dashboard</Link></li>
-              <li><Link href="/dashboard/support" className="text-sm text-muted transition-colors hover:text-brand">Help & support</Link></li>
+              <li><a href="mailto:2300033040cseh@gmail.com" className="text-sm text-muted transition-colors hover:text-brand">Help &amp; support · 2300033040cseh@gmail.com</a></li>
             </ul>
           </div>
         </div>
         <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-500 sm:flex-row">
-          <p>© {YEAR} UTILITYX. Free for everyone. Built with Next.js, React Three Fiber and open-source libraries.</p>
+          <p>© {YEAR} UTILITYX. Free for everyone. Designed by Vishnu Prabhakar❤️</p>
           <p className="flex items-center gap-4">
             <Link href="/#privacy" className="hover:text-brand">Privacy & security</Link>
             <Link href="/#faq" className="hover:text-brand">FAQs</Link>
