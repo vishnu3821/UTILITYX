@@ -30,8 +30,8 @@ async function generateSlidesWithGoogleSearch(
       `Search the web for accurate, up-to-date facts about "${topic}" and create a ${slideCount}-slide presentation for ${audience || 'a general audience'}.`,
       keyPoints ? `Required key points:\n${keyPoints}` : '',
       clarification ? `User clarification: ${clarification}` : '',
-      'Return valid JSON only (no markdown fences): {"title":"...","needsClarification":false,"clarificationQuestion":"","slides":[{"title":"...","bullets":["...","...","..."],"imageQuery":"2-4 concrete visual keywords","notes":"..."}]}.',
-      'If the topic is too vague/ambiguous to research accurately without more context (and no key points/clarification were given), set "needsClarification":true and write a short "clarificationQuestion". Otherwise set "needsClarification":false and write 3-5 accurate, factual bullets per slide.',
+      'Return valid JSON only (no markdown fences): {"title":"...","needsClarification":false,"clarificationQuestion":"","slides":[{"title":"...","bullets":["...","...","..."],"imageQuery":"MainSubject + 1-2 specific keywords","notes":"..."}]}.',
+      'IMPORTANT: Every slide "imageQuery" MUST include the main subject/topic name (e.g. "Pawan Kalyan Tholi Prema", not generic "cinema debut"). If the topic is too vague/ambiguous to research accurately without more context (and no key points/clarification were given), set "needsClarification":true and write a short "clarificationQuestion". Otherwise set "needsClarification":false and write 3-5 accurate, factual bullets per slide.',
     ].filter(Boolean).join('\n');
 
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -93,7 +93,7 @@ async function generateSlidesWithAI(topic: string, audience: string, slideCount:
       {
         role: 'system',
         content:
-          'You create accurate, well-researched presentation decks. Return valid JSON only: {"title":"...","needsClarification":false,"clarificationQuestion":"","slides":[{"title":"...","bullets":["...","...","..."],"imageQuery":"2-4 concrete visual keywords for this slide","notes":"..."}]}. If the topic is too vague, ambiguous, or an unclear acronym without enough context to give accurate facts (and no key points/clarification were provided), set "needsClarification":true and write a short, helpful "clarificationQuestion" asking the user what specific focus, subject, or angle they want. Otherwise set "needsClarification":false and write 3-5 accurate, factual, topic-specific bullets per slide (never generic placeholders) plus a distinct, concrete 2-4 word "imageQuery" for each slide.',
+          'You create accurate, well-researched presentation decks. Return valid JSON only: {"title":"...","needsClarification":false,"clarificationQuestion":"","slides":[{"title":"...","bullets":["...","...","..."],"imageQuery":"MainSubject + 1-2 specific keywords","notes":"..."}]}. IMPORTANT: Every "imageQuery" MUST include the main subject/topic name (never generic words alone). If the topic is too vague, ambiguous, or an unclear acronym without enough context to give accurate facts (and no key points/clarification were provided), set "needsClarification":true and write a short, helpful "clarificationQuestion". Otherwise set "needsClarification":false and write 3-5 accurate, factual, topic-specific bullets per slide.',
       },
       {
         role: 'user',
@@ -229,15 +229,57 @@ function pickRelevantSentences(slideTitle: string, topic: string, pool: string[]
   return picked;
 }
 
-async function searchWikiImageUrls(query: string, limit = 6): Promise<string[]> {
+function isGoodImageUrl(u: string): boolean {
+  return /\.(jpe?g|png)(\?|$)/i.test(u) && !/\.svg\.png(\?|$)/i.test(u) && !/logo|icon|flag|commons-logo|wiki|ambox|padlock|question_book|symbol/i.test(u);
+}
+
+async function searchWikiImageUrls(query: string, limit = 6, topicKeywords: string[] = []): Promise<string[]> {
   try {
     const url = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=${limit}&prop=pageimages&piprop=thumbnail&pithumbsize=640&format=json`;
     const res = await fetch(url, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
     if (!res.ok) return [];
-    const json = (await res.json()) as { query?: { pages?: Record<string, { thumbnail?: { source?: string } }> } };
-    const urls = Object.values(json.query?.pages || {})
-      .map((p) => p.thumbnail?.source || '')
-      .filter((u) => /\.(jpe?g|png)(\?|$)/i.test(u) && !/\.svg\.png(\?|$)/i.test(u) && !/logo|icon|flag/i.test(u));
+    const json = (await res.json()) as { query?: { pages?: Record<string, { title?: string; thumbnail?: { source?: string } }> } };
+    const pages = Object.values(json.query?.pages || {});
+    const filtered = pages.filter((p) => {
+      const img = p.thumbnail?.source || '';
+      if (!isGoodImageUrl(img)) return false;
+      if (topicKeywords.length === 0) return true;
+      const pageTitle = (p.title || '').toLowerCase();
+      return topicKeywords.some((k) => pageTitle.includes(k));
+    });
+    return Array.from(new Set(filtered.map((p) => p.thumbnail!.source!)));
+  } catch {
+    return [];
+  }
+}
+
+async function searchWikiArticleImages(topic: string, limit = 8): Promise<string[]> {
+  try {
+    const sUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&srlimit=1&format=json`;
+    const sRes = await fetch(sUrl, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    if (!sRes.ok) return [];
+    const sJson = (await sRes.json()) as { query?: { search?: { title: string }[] } };
+    const mainTitle = sJson.query?.search?.[0]?.title;
+    if (!mainTitle) return [];
+
+    const imgUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(mainTitle)}&prop=images&imlimit=25&format=json`;
+    const iRes = await fetch(imgUrl, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    if (!iRes.ok) return [];
+    const iJson = (await iRes.json()) as { query?: { pages?: Record<string, { images?: { title: string }[] }> } };
+    const fileTitles = Object.values(iJson.query?.pages || {})
+      .flatMap((p) => p.images || [])
+      .map((im) => im.title)
+      .filter((t) => /\.(jpe?g|png)$/i.test(t) && !/logo|icon|flag|commons|wiki|ambox|padlock|symbol|signature/i.test(t))
+      .slice(0, limit);
+    if (fileTitles.length === 0) return [];
+
+    const infoUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(fileTitles.join('|'))}&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json`;
+    const infoRes = await fetch(infoUrl, { signal: AbortSignal.timeout(3500), headers: { 'User-Agent': 'UTILITYX/1.0' } });
+    if (!infoRes.ok) return [];
+    const infoJson = (await infoRes.json()) as { query?: { pages?: Record<string, { imageinfo?: { thumburl?: string; url?: string }[] }> } };
+    const urls = Object.values(infoJson.query?.pages || {})
+      .map((p) => p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url || '')
+      .filter((u) => isGoodImageUrl(u));
     return Array.from(new Set(urls));
   } catch {
     return [];
@@ -364,20 +406,25 @@ const PPTX_THEMES: Record<string, { accent: string; titleBg: string; slideBg: st
         if (u) urlForSlide.set(sIdx, u);
       });
     } else {
-      // Search per-slide so each slide gets a distinct, relevant photo matching its content.
+      // Search strictly within topic-matched pages & main article images so unrelated photos never appear.
+      const topicKeys = Array.from(new Set([...extractKeywords(topic), ...extractKeywords(title)])).filter((k) => k.length >= 3);
       const usedUrls = new Set<string>();
-      const perSlideQueries = await Promise.all(
-        targetIndices.map(async (sIdx) => {
-          const s = slides[sIdx];
-          const q = s.imageQuery || `${topic} ${s.title}`;
-          let urls = await searchWikiImageUrls(q, 5);
-          if (urls.length === 0) urls = await searchWikiImageUrls(s.title, 4);
-          return { sIdx, urls };
-        })
-      );
-      const topicFallback = await searchWikiImageUrls(topic, 10);
+      const [articleImages, topicFallback, perSlideQueries] = await Promise.all([
+        searchWikiArticleImages(title || topic, 10),
+        searchWikiImageUrls(title || topic, 8, topicKeys),
+        Promise.all(
+          targetIndices.map(async (sIdx) => {
+            const s = slides[sIdx];
+            const rawQ = (s.imageQuery || s.title).trim();
+            const q = topicKeys.some((k) => rawQ.toLowerCase().includes(k)) ? rawQ : `${title || topic} ${rawQ}`;
+            const urls = await searchWikiImageUrls(q, 5, topicKeys);
+            return { sIdx, urls };
+          })
+        ),
+      ]);
+      const fallbackPool = Array.from(new Set([...articleImages, ...topicFallback]));
       for (const { sIdx, urls } of perSlideQueries) {
-        const pick = urls.find((u) => !usedUrls.has(u)) || topicFallback.find((u) => !usedUrls.has(u));
+        const pick = urls.find((u) => !usedUrls.has(u)) || fallbackPool.find((u) => !usedUrls.has(u));
         if (pick) {
           usedUrls.add(pick);
           urlForSlide.set(sIdx, pick);

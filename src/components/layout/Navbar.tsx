@@ -6,6 +6,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Icon } from '@/components/ui/Icon';
 import CommandSearch, { type SearchTool } from '@/components/layout/CommandSearch';
+import ThemeToggle from '@/components/layout/ThemeToggle';
+import NotificationBell from '@/components/layout/NotificationBell';
 import { CATEGORIES } from '@/lib/categories';
 import type { AuthUser } from '@/lib/server/auth';
 
@@ -59,7 +61,12 @@ export default function Navbar({ user, tools }: { user: AuthUser | null; tools: 
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onOpenSearch = () => setSearchOpen(true);
+    window.addEventListener('utilityx:open-search', onOpenSearch);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('utilityx:open-search', onOpenSearch);
+    };
   }, [router]);
 
   const signOut = async () => {
@@ -163,6 +170,8 @@ export default function Navbar({ user, tools }: { user: AuthUser | null; tools: 
             <button type="button" onClick={() => setSearchOpen(true)} className="grid h-10 w-10 place-items-center rounded-xl text-slate-600 hover:bg-brand-50 hover:text-brand md:hidden" aria-label="Search tools">
               <Icon name="Search" size={19} />
             </button>
+            <ThemeToggle />
+            {user && <NotificationBell />}
 
             {user ? (
               <div className="relative">

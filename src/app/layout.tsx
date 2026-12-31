@@ -3,6 +3,9 @@ import './globals.css';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import MaintenanceGate from '@/components/layout/MaintenanceGate';
+import MobileBottomNav from '@/components/layout/MobileBottomNav';
+import AnnouncementBanner from '@/components/layout/AnnouncementBanner';
+import ActionToast from '@/components/ui/ActionToast';
 import PWARegister from '@/components/PWARegister';
 import { getCurrentUser } from '@/lib/server/auth';
 import { getSetting } from '@/lib/server/db';
@@ -45,16 +48,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const maintenanceMode = maintenanceFlag === 'true';
   const searchIndex = TOOLS.map((t) => ({ slug: t.slug, name: t.name, category: t.category, description: t.description, icon: t.icon }));
   return (
-    <html lang="en">
-      <body className="flex min-h-screen flex-col">
+    <html lang="en" suppressHydrationWarning>
+      <body className="flex min-h-screen flex-col pb-16 md:pb-0">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('utilityx_theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
+          }}
+        />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-100 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">
           Skip to main content
         </a>
-        {announcement && !maintenanceMode && (
-          <div className="bg-brand px-4 py-1.5 text-center text-xs font-semibold text-white">
-            {announcement}
-          </div>
-        )}
+        {announcement && !maintenanceMode && <AnnouncementBanner text={announcement} />}
         <Navbar user={user} tools={searchIndex} />
         <main id="main" className="flex-1">
           <MaintenanceGate enabled={maintenanceMode} isAdmin={user?.role === 'admin'} siteName={siteName}>
@@ -62,6 +66,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </MaintenanceGate>
         </main>
         <Footer />
+        <MobileBottomNav user={user} />
+        <ActionToast />
         <PWARegister />
       </body>
     </html>

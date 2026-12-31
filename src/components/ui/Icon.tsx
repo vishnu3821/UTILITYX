@@ -1,9 +1,9 @@
 import type { LucideIcon, LucideProps } from 'lucide-react';
 import {
-  Archive, ArrowDown, ArrowUp, Captions, ChartBar, CirclePlay, FileDown, FileImage, Flag, Lightbulb, Megaphone, Minus, ScanText, Send, Shuffle, Square, Video, VideoOff, Wifi,
+  Activity, Archive, ArrowDown, ArrowUp, Captions, ChartBar, CirclePlay, FileDown, FileImage, Flag, HelpCircle, LayoutGrid, Lightbulb, Link2, Link2Off, LogIn, Maximize2, Megaphone, Minus, Moon, Pencil, ScanText, Send, Shuffle, Square, Sun, Video, VideoOff, Wifi,
   AlarmClock, AlignLeft, ArrowLeftRight, ArrowRight, ArrowRightLeft, AtSign, AudioLines, Award, Baby, BadgeCheck, BadgePercent,
   Banknote, Barcode, Bell, Binary, Blend, BookOpenText, Bot, Braces, Brain, Briefcase, BriefcaseBusiness, Building2, Cake, Calculator,
-  CalendarCheck, CalendarClock, CalendarDays, CalendarRange, CaseSensitive, Check, ChevronDown, ChevronLeft, ChevronRight,
+  CalendarCheck, CalendarClock, CalendarDays, CalendarRange, CaseSensitive, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   CircleCheck, CircleDot, CircleHelp, CircleUserRound, CircleX, Clapperboard, ClipboardCheck, Clock, Code2, CodeXml, Combine, CookingPot,
   Copy, Crop, DatabaseZap, Dices, Download, Droplets, Earth, Eraser, ExternalLink, Eye, EyeOff, FileAudio, FileCheck2, FileCode, FileCode2,
   FileJson, FileOutput, FilePenLine, FileSearch, FileSpreadsheet, FileText, FileType, FileX2, Film, Filter, Fingerprint, FolderArchive,
@@ -19,11 +19,11 @@ import {
 
 /** Explicit icon map keeps the bundle small (no namespace import of all Lucide icons). */
 export const ICONS: Record<string, LucideIcon> = {
-  Archive, ArrowDown, ArrowUp, Captions, ChartBar, CirclePlay, FileDown, FileImage, Flag, Lightbulb, Megaphone, Minus, ScanText, Send, Shuffle, Square, Video, VideoOff, Wifi,
+  Activity, Archive, ArrowDown, ArrowUp, Captions, ChartBar, CirclePlay, FileDown, FileImage, Flag, HelpCircle, LayoutGrid, Lightbulb, Link2, Link2Off, LogIn, Maximize2, Megaphone, Minus, Moon, Pencil, ScanText, Send, Shuffle, Square, Sun, Video, VideoOff, Wifi,
   AlarmClock, AlignLeft, ArrowLeftRight, ArrowRight, ArrowRightLeft, AtSign, AudioLines, Award, Baby, BadgeCheck, BadgePercent,
   Banknote, Barcode, Bell, Binary, Blend, BookOpenText, Bot, Braces, Brain, Briefcase, BriefcaseBusiness, Building2, Cake, Calculator,
   CalendarCheck, CalendarClock, CalendarDays, CalendarRange, CaseSensitive, ChartIncreasing: TrendingUp, Check, ChevronDown, ChevronLeft,
-  ChevronRight, CircleCheck, CircleDot, CircleHelp, CircleUserRound, CircleX, Clapperboard, ClipboardCheck, Clock, Code2, CodeXml, Combine,
+  ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleHelp, CircleUserRound, CircleX, Clapperboard, ClipboardCheck, Clock, Code2, CodeXml, Combine,
   CookingPot, Copy, Crop, DatabaseZap, Dices, Download, Droplets, Earth, Eraser, ExternalLink, Eye, EyeOff, FileAudio, FileCheck2, FileCode,
   FileCode2, FileJson, FileOutput, FilePenLine, FileSearch, FileSpreadsheet, FileText, FileType, FileX2, Film, Filter, Fingerprint,
   FolderArchive, FolderOpen, Fuel, Gauge, Gift, GitCompareArrows, Globe, GraduationCap, HandCoins, HardDrive, Hash, Heart, HeartPulse,

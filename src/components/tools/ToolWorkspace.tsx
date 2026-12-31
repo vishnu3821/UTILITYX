@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { showActionToast } from '@/components/ui/ActionToast';
 import { CATEGORY_MAP } from '@/lib/categories';
 import { TOOLS } from '@/lib/tools/registry';
 import type { ToolDef } from '@/lib/tools/types';
@@ -133,6 +134,9 @@ export default function ToolWorkspace({ tool, user, initialFavorite }: { tool: T
 
   const record = useCallback(
     (summary: string, status: 'success' | 'failed' = 'success', durationMs?: number) => {
+      if (status === 'success') {
+        showActionToast(summary, 'Done!');
+      }
       if (!user) return;
       const payload = { toolId: tool.id, summary: summary.slice(0, 280), status, durationMs: Math.max(0, Math.min(3600000, Math.round(durationMs ?? Date.now() - startedRef.current))) };
       fetch('/api/v1/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => {});
@@ -144,6 +148,7 @@ export default function ToolWorkspace({ tool, user, initialFavorite }: { tool: T
     async (title: string, content: string): Promise<boolean> => {
       try {
         const res = await fetch('/api/v1/results', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ toolId: tool.id, title: title.slice(0, 160), content }) });
+        if (res.ok) showActionToast('Saved to your account.', 'Saved!');
         return res.ok;
       } catch {
         return false;

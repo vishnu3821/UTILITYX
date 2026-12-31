@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { showActionToast } from '@/components/ui/ActionToast';
 import { Alert, Spinner } from '@/components/tools/ui';
 import { formatBytes, formatDuration } from '@/lib/client/download';
 
@@ -214,7 +215,27 @@ export function AdminUsers({ meId }: { meId: string }) {
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({ name: '', email: '', password: '', role: 'user' as 'user' | 'admin' });
   const [createBusy, setCreateBusy] = useState(false);
+  const [activityUser, setActivityUser] = useState<AdminUser | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityData, setActivityData] = useState<{
+    toolsUsed: { toolId: string; toolName: string; runs: number; lastUsed: string }[];
+    recentRuns: { id: string; toolId: string; toolName: string; summary: string; status: string; durationMs: number; createdAt: string }[];
+    savedResults: { id: string; toolId: string; toolName: string; title: string; updatedAt: string }[];
+  } | null>(null);
   const limit = 25;
+
+  const openActivity = async (u: AdminUser) => {
+    setActivityUser(u);
+    setActivityData(null);
+    setActivityLoading(true);
+    const r = await adminFetch<{
+      toolsUsed: { toolId: string; toolName: string; runs: number; lastUsed: string }[];
+      recentRuns: { id: string; toolId: string; toolName: string; summary: string; status: string; durationMs: number; createdAt: string }[];
+      savedResults: { id: string; toolId: string; toolName: string; title: string; updatedAt: string }[];
+    }>(`/api/v1/admin/users/${u.id}/activity`);
+    setActivityLoading(false);
+    if (r.ok && r.data) setActivityData(r.data);
+  };
 
   useEffect(() => { const t = setTimeout(() => { setQDeb(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
 
@@ -233,14 +254,14 @@ export function AdminUsers({ meId }: { meId: string }) {
   const patch = async (id: string, body: Record<string, unknown>, okText: string) => {
     setNotice(null);
     const r = await adminFetch(`/api/v1/admin/users/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.ok) { setNotice({ type: 'success', text: okText }); void load(); } else setNotice({ type: 'error', text: r.error || 'Update failed.' });
+    if (r.ok) { setNotice({ type: 'success', text: okText }); showActionToast(okText); void load(); } else setNotice({ type: 'error', text: r.error || 'Update failed.' });
   };
 
   const remove = async (u: AdminUser) => {
     if (!confirm(`Permanently delete ${u.email} and all of their data? This cannot be undone.`)) return;
     setResetLink(null);
     const r = await adminFetch(`/api/v1/admin/users/${u.id}`, { method: 'DELETE' });
-    if (r.ok) { setNotice({ type: 'success', text: `Deleted ${u.email}.` }); void load(); } else setNotice({ type: 'error', text: r.error || 'Delete failed.' });
+    if (r.ok) { const msg = `Deleted ${u.email}.`; setNotice({ type: 'success', text: msg }); showActionToast(msg); void load(); } else setNotice({ type: 'error', text: r.error || 'Delete failed.' });
   };
 
   const resetPassword = async (u: AdminUser) => {
@@ -249,10 +270,9 @@ export function AdminUsers({ meId }: { meId: string }) {
     const r = await adminFetch<{ resetUrl: string; emailDelivered: boolean }>(`/api/v1/admin/users/${u.id}/reset-password`, { method: 'POST' });
     if (r.ok && r.data) {
       setResetLink(r.data.resetUrl);
-      setNotice({
-        type: 'success',
-        text: r.data.emailDelivered ? `Password reset email sent to ${u.email}.` : `Password reset link generated for ${u.email} (valid 60 min):`,
-      });
+      const msg = r.data.emailDelivered ? `Password reset email sent to ${u.email}.` : `Password reset link generated for ${u.email} (valid 60 min):`;
+      setNotice({ type: 'success', text: msg });
+      showActionToast(msg);
     } else setNotice({ type: 'error', text: r.error || 'Could not generate reset link.' });
   };
 
@@ -268,7 +288,9 @@ export function AdminUsers({ meId }: { meId: string }) {
     });
     setCreateBusy(false);
     if (r.ok) {
-      setNotice({ type: 'success', text: `Created ${createForm.role} account for ${createForm.email}.` });
+      const msg = `Created ${createForm.role} account for ${createForm.email}.`;
+      setNotice({ type: 'success', text: msg });
+      showActionToast(msg, 'User created!');
       setCreateForm({ name: '', email: '', password: '', role: 'user' });
       setShowCreate(false);
       void load();
@@ -333,7 +355,17 @@ export function AdminUsers({ meId }: { meId: string }) {
                       <td className="px-4 py-3"><span className={`chip capitalize ${u.role === 'admin' ? 'badge-key' : ''}`}>{u.role}</span></td>
                       <td className="px-4 py-3"><span className={`chip capitalize ${u.status === 'active' ? 'badge-success' : 'badge-danger'}`}>{u.status}</span></td>
                       <td className="px-4 py-3">{u.emailVerified ? <span className="chip badge-success">Verified</span> : <span className="chip badge-beta">Unverified</span>}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{u.runs} runs · {u.saved} saved</td>
+                      <td className="px-4 py-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => void openActivity(u)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-brand transition hover:bg-brand-50"
+                          title="View tools used by this user"
+                        >
+                          <Icon name="Activity" size={13} />
+                          {u.runs} runs · {u.saved} saved
+                        </button>
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{new Date(u.createdAt).toLocaleDateString()}</td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap justify-end gap-1.5">
@@ -353,6 +385,87 @@ export function AdminUsers({ meId }: { meId: string }) {
         )}
         <Pager page={page} pages={pages} onPage={setPage} />
       </div>
+
+      {activityUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true" aria-label="User activity">
+          <div className="card flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden p-0">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-extrabold text-ink">{activityUser.name} — Activity</h2>
+                <p className="truncate text-xs text-muted">{activityUser.email} · joined {new Date(activityUser.createdAt).toLocaleDateString()}</p>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActivityUser(null)}>
+                <Icon name="X" size={14} /> Close
+              </button>
+            </div>
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 scrollbar-thin">
+              {activityLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Spinner /> Loading user activity…</div>
+              ) : !activityData ? (
+                <Alert type="error">Could not load activity for this user.</Alert>
+              ) : (
+                <>
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Tools used up to now ({activityData.toolsUsed.length})</h3>
+                    {activityData.toolsUsed.length === 0 ? (
+                      <p className="mt-2 text-sm text-muted">This user has not run any tools yet.</p>
+                    ) : (
+                      <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                        {activityData.toolsUsed.map((t) => (
+                          <Link
+                            key={t.toolId}
+                            href={`/tools/${t.toolId}`}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs transition hover:border-brand"
+                          >
+                            <span className="truncate font-semibold text-ink">{t.toolName}</span>
+                            <span className="shrink-0 rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand">{t.runs}×</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Recent tool runs ({activityData.recentRuns.length})</h3>
+                    {activityData.recentRuns.length === 0 ? (
+                      <p className="mt-2 text-sm text-muted">No recent runs recorded.</p>
+                    ) : (
+                      <ul className="mt-2.5 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                        {activityData.recentRuns.map((r) => (
+                          <li key={r.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-ink">{r.toolName}</p>
+                              {r.summary && <p className="mt-0.5 truncate text-muted">{r.summary}</p>}
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <span className={`chip ${r.status === 'success' ? 'badge-success' : 'badge-danger'}`}>{r.status}</span>
+                              <p className="mt-1 text-[11px] text-slate-400">{new Date(r.createdAt).toLocaleString()}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {activityData.savedResults.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Saved results ({activityData.savedResults.length})</h3>
+                      <ul className="mt-2 space-y-1.5">
+                        {activityData.savedResults.map((s) => (
+                          <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs">
+                            <span className="truncate font-semibold text-ink">{s.title}</span>
+                            <span className="shrink-0 text-muted">{s.toolName}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -385,7 +498,7 @@ export function AdminTools() {
   const patch = async (id: string, body: Record<string, unknown>, text: string) => {
     setNotice(null);
     const r = await adminFetch(`/api/v1/admin/tools/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.ok) { setNotice({ type: 'success', text }); void load(); } else setNotice({ type: 'error', text: r.error || 'Update failed.' });
+    if (r.ok) { setNotice({ type: 'success', text }); showActionToast(text); void load(); } else setNotice({ type: 'error', text: r.error || 'Update failed.' });
   };
 
   const categories = useMemo(() => Array.from(new Set(rows.map((r) => r.category))).sort(), [rows]);
@@ -419,7 +532,9 @@ export function AdminTools() {
     });
     setBulkBusy(false);
     if (r.ok) {
-      setNotice({ type: 'success', text: `${label} applied to ${r.data?.updated ?? selected.length} tools.` });
+      const msg = `${label} applied to ${r.data?.updated ?? selected.length} tools.`;
+      setNotice({ type: 'success', text: msg });
+      showActionToast(msg);
       setSelected([]);
       void load();
     } else setNotice({ type: 'error', text: r.error || 'Bulk update failed.' });
@@ -538,7 +653,7 @@ export function AdminCategories() {
     if (!edit) return;
     setNotice(null);
     const r = await adminFetch(`/api/v1/admin/categories/${edit.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: edit.name, description: edit.description, sortOrder: edit.sortOrder }) });
-    if (r.ok) { setNotice({ type: 'success', text: `Category “${edit.name}” updated.` }); setEdit(null); void load(); } else setNotice({ type: 'error', text: r.error || 'Update failed.' });
+    if (r.ok) { const msg = `Category “${edit.name}” updated.`; setNotice({ type: 'success', text: msg }); showActionToast(msg); setEdit(null); void load(); } else setNotice({ type: 'error', text: r.error || 'Update failed.' });
   };
 
   return (

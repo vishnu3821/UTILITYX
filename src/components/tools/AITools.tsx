@@ -1046,25 +1046,6 @@ export function PresentationMaker() {
                       </button>
                     ))}
                   </div>
-                  {fullPreview && (
-                    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Full presentation preview">
-                      <div className="mb-4 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 text-white">
-                        <div className="flex items-center gap-3">
-                          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold">Slide {safeIdx + 1} / {editedSlides.length}</span>
-                          <span className="hidden text-xs text-slate-300 sm:inline">Use ← / → arrow keys to navigate · Esc to close</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button type="button" className="btn btn-secondary btn-sm" disabled={safeIdx <= 0} onClick={() => setPreviewIdx((i) => Math.max(0, i - 1))}><Icon name="ChevronLeft" size={14} /> Prev</button>
-                          <button type="button" className="btn btn-secondary btn-sm" disabled={safeIdx >= editedSlides.length - 1} onClick={() => setPreviewIdx((i) => Math.min(editedSlides.length - 1, i + 1))}>Next <Icon name="ChevronRight" size={14} /></button>
-                          <a href={result.downloadUrl} download={result.filename} className="btn btn-primary btn-sm"><Icon name="Download" size={14} /> Download .pptx</a>
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFullPreview(false)}><Icon name="X" size={14} /> Close</button>
-                        </div>
-                      </div>
-                      <div className="w-full max-w-5xl">
-                        {renderSlideCard(currentSlide, safeIdx, editedSlides.length, activeTheme, true)}
-                      </div>
-                    </div>
-                  )}
                 </div>
               );
             })()}
@@ -1072,6 +1053,30 @@ export function PresentationMaker() {
           </div>
         </div>
       )}
+      {!busy && result && fullPreview && editedSlides.length > 0 && (() => {
+        const safeIdx = Math.min(previewIdx, editedSlides.length - 1);
+        const currentSlide = editedSlides[safeIdx];
+        const activeTheme = SLIDE_THEMES.find((t) => t.id === (result.meta?.theme || theme)) || SLIDE_THEMES[0];
+        return (
+          <div className="fixed inset-0 z-100 flex flex-col items-center justify-center overflow-y-auto bg-slate-950/95 p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Full presentation preview">
+            <div className="mb-4 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 text-white">
+              <div className="flex items-center gap-3">
+                <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold">Slide {safeIdx + 1} / {editedSlides.length}</span>
+                <span className="hidden text-xs text-slate-300 sm:inline">Use ← / → arrow keys to navigate · Esc to close</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" className="btn btn-secondary btn-sm" disabled={safeIdx <= 0} onClick={() => setPreviewIdx((i) => Math.max(0, i - 1))}><Icon name="ChevronLeft" size={14} /> Prev</button>
+                <button type="button" className="btn btn-secondary btn-sm" disabled={safeIdx >= editedSlides.length - 1} onClick={() => setPreviewIdx((i) => Math.min(editedSlides.length - 1, i + 1))}>Next <Icon name="ChevronRight" size={14} /></button>
+                <a href={result.downloadUrl} download={result.filename} className="btn btn-primary btn-sm"><Icon name="Download" size={14} /> Download .pptx</a>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFullPreview(false)}><Icon name="X" size={14} /> Close</button>
+              </div>
+            </div>
+            <div className="w-full max-w-5xl">
+              {renderSlideCard(currentSlide, safeIdx, editedSlides.length, activeTheme, true)}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
