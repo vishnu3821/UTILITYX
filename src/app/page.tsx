@@ -57,10 +57,10 @@ export default async function HomePage() {
     <>
       {/* ---------- HERO ---------- */}
       <section className="relative overflow-hidden">
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(1200px_600px_at_75%_-10%,rgba(96,165,250,0.30),transparent_60%),radial-gradient(900px_500px_at_10%_20%,rgba(191,219,254,0.55),transparent_60%),linear-gradient(180deg,#f7faff_0%,#eef5ff_100%)]" />
+        <div className="hero-bg absolute inset-0 -z-10 bg-[radial-gradient(1200px_600px_at_75%_-10%,rgba(96,165,250,0.30),transparent_60%),radial-gradient(900px_500px_at_10%_20%,rgba(191,219,254,0.55),transparent_60%),linear-gradient(180deg,#f7faff_0%,#eef5ff_100%)]" />
         <div className="absolute inset-0 -z-10 bg-grid [mask-image:radial-gradient(ellipse_at_center,black_25%,transparent_75%)] opacity-70" />
-        <div className="pointer-events-none absolute -left-28 top-24 -z-10 h-72 w-72 rounded-full bg-sky-200/50 blur-3xl animate-blob" />
-        <div className="pointer-events-none absolute -right-20 bottom-0 -z-10 h-80 w-80 rounded-full bg-blue-200/50 blur-3xl animate-blob [animation-delay:-8s]" />
+        <div className="hero-blob pointer-events-none absolute -left-28 top-24 -z-10 h-72 w-72 rounded-full bg-sky-200/50 blur-3xl animate-blob" />
+        <div className="hero-blob pointer-events-none absolute -right-20 bottom-0 -z-10 h-80 w-80 rounded-full bg-blue-200/50 blur-3xl animate-blob [animation-delay:-8s]" />
         <div className="container-ux grid items-center gap-8 pb-20 pt-12 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-20">
           <HeroContent toolCount={total} categoryCount={CATEGORIES.length} isLoggedIn={!!user} />
           <div className="relative">

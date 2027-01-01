@@ -499,3 +499,16 @@ html.dark .text-slate-600,
 html.dark .text-slate-500 {
   color: #94a3b8 !important;
 }
+html.dark .hero-bg {
+  background:
+    radial-gradient(1200px 600px at 75% -10%, rgba(37, 99, 235, 0.24), transparent 60%),
+    radial-gradient(900px 500px at 10% 20%, rgba(14, 165, 233, 0.14), transparent 60%),
+    linear-gradient(180deg, #05070c 0%, #090e1a 100%) !important;
+}
+html.dark .hero-blob {
+  opacity: 0.15;
+}
+html.dark .bg-white.text-brand-dark {
+  background-color: #ffffff !important;
+  color: #1d4ed8 !important;
+}
